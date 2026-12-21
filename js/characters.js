@@ -365,9 +365,16 @@ export function makeHuman(opts = {}) {
   const collar = mesh(G('collar', () => new THREE.TorusGeometry(0.068, 0.018, 8, 22)), M.suit, chest, 0, 0.29, 0.005); collar.rotation.x = Math.PI / 2 - 0.25; collar.scale.set(1, 1.1, 1);
   if (kind === 'guard') {
     for (const sd of [-1, 1]) { // front and back panels of the vest, rounded and padded
-      const pl = mesh(G('vestpanel', () => new THREE.ExtrudeGeometry(roundRectShape(0.4, 0.36, 0.06), { depth: 0.035, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3, curveSegments: 6 })), M.vest, chest, 0, 0.03, sd * 0.118 - (sd < 0 ? 0.035 : 0));
+      // plate-carrier panel: cut away at the arms with a scooped neck and shoulder straps, curved round the torso
+      const pl = mesh(G('vestpanel' + sd, () => {
+        const sh = new THREE.Shape(); sh.moveTo(-0.19, -0.18); sh.quadraticCurveTo(0, -0.192, 0.19, -0.18); sh.lineTo(0.2, 0.02); sh.quadraticCurveTo(0.2, 0.13, 0.13, 0.15);
+        sh.lineTo(0.12, 0.18); sh.lineTo(0.065, 0.18); sh.quadraticCurveTo(0, sd < 0 ? 0.08 : 0.15, -0.065, 0.18); sh.lineTo(-0.12, 0.18); sh.lineTo(-0.13, 0.15); sh.quadraticCurveTo(-0.2, 0.13, -0.2, 0.02); sh.lineTo(-0.19, -0.18);
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.013, bevelSize: 0.012, bevelSegments: 3, curveSegments: 8 });
+        const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) - sd * 1.1 * x * x); } g.computeVertexNormals(); return g;
+      }), M.vest, chest, 0, 0.03, sd * 0.118 - (sd < 0 ? 0.035 : 0));
       if (sd < 0) pl.position.z -= 0.012;
-      for (const y of [-0.06, 0.08]) { const b = mesh(G('reflband', () => rbox(0.4, 0.028, 0.006, 0.003)), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
+      for (const y of [-0.06, 0.06]) { const b = mesh(G('reflband' + sd, () => { const g = rbox(0.38, 0.028, 0.006, 0.003).clone(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) - sd * 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
+      if (sd < 0) for (let k = 0; k < 3; k++) mesh(G('molle', () => { const g = rbox(0.3, 0.012, 0.005, 0.0025).clone(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.gear, chest, 0, -0.005 - k * 0.022, -0.196); // webbing rows
     }
     const vestSide = M.vest.clone(); vestSide.side = THREE.DoubleSide;
     for (const sd of [-1, 1]) { // cummerbund wrapping each side, joining the panels, with an adjuster strap
