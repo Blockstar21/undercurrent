@@ -153,7 +153,7 @@ export function createGame(mode, difficulty = 'normal', hooks = {}) {
     const nf = a.f + dir; if (nf < 0 || nf >= FLOORS) return false;
     const tt = ch === 'E' ? 2.2 : ch === 'L' ? 2.0 : 1.4;
     a.transit = { t: tt, f: nf, total: tt, ladder: ch === 'L', dir };
-    if (ch === 'L') { G.stats.ladders = (G.stats.ladders || 0) + 1; G.sfx('ladder', a.x, a.z, a.f); G.noise(a.x, a.z, a.f, 2.5, 'step', null); } else G.sfx(ch === 'E' ? 'clunk' : 'step');
+    if (ch === 'L') { G.stats.ladders = (G.stats.ladders || 0) + 1; G.sfx('ladder', a.x, a.z, a.f); G.noise(a.x, a.z, a.f, 2.5, 'step', null); } else if (ch === 'E') G.sfx('clunk'); else G.sfx(a === G.player ? 'pstep' : 'step', a.x, a.z, a.f, 1.2, true);
     return true;
   };
 

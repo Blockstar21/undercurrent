@@ -1147,7 +1147,8 @@ renderer.domElement.addEventListener('webglcontextrestored', () => { try { preco
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let frameAvg = 16, adaptT = 0, heartT = 0, ambT = 3;
-renderer.setAnimationLoop(() => {
+let loopErrT = 0;
+function mainFrame() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   const pad = pollPad(), vri = vrInput(dt);
   if (G && G.netClient) clientFrame(dt, pad, vri);
@@ -1184,7 +1185,9 @@ renderer.setAnimationLoop(() => {
     if (frameAvg > 26 && pixelRatio > 0.6) { pixelRatio = Math.max(0.6, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); }
     else if (frameAvg < 14 && pixelRatio < Math.min(devicePixelRatio || 1, 1.75)) { pixelRatio = Math.min(devicePixelRatio || 1, pixelRatio + 0.1); renderer.setPixelRatio(pixelRatio); }
   }
-});
+}
+// one bad frame must never stop the game loop (a stopped loop looks like a frozen game)
+renderer.setAnimationLoop(() => { try { mainFrame(); } catch (e) { if (performance.now() - loopErrT > 5000) { loopErrT = performance.now(); console.error('frame error', e); } } });
 function showTabletCanvas() { const host = $('tabletCanvasHost'); if (!host.firstChild) host.appendChild(tablet.canvas); else if (host.firstChild !== tablet.canvas) host.replaceChild(tablet.canvas, host.firstChild); }
 
 // ---------- menu wiring ----------

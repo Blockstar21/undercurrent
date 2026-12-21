@@ -15,6 +15,7 @@ export const audio = {
   setOcclusion(fn) { occlude = fn; },
   // positional helper: true 3D (HRTF) placement, muffled through walls and floors
   spatial(x, z, f, range = 30) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(f)) return null; // a sound with no place is skipped, never a crash
     const fd = f - listener.f; if (Math.abs(fd) > 1) return null;
     const dx = x - listener.x, dz = z - listener.z, d = Math.hypot(dx, dz);
     if (d > range) return null;
@@ -113,7 +114,7 @@ function out(pan) {
   return master;
 }
 function noiseHit(dur, freq, vol, pan, q = 1, radio = false) {
-  if (!ctx || vol < 0.003) return;
+  if (!ctx || !(vol >= 0.003) || !Number.isFinite(vol) || !Number.isFinite(freq) || !Number.isFinite(dur)) return;
   const src = ctx.createBufferSource(); src.buffer = noiseBuf;
   const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
   const g = ctx.createGain(); const t = ctx.currentTime;
@@ -124,7 +125,7 @@ function noiseHit(dur, freq, vol, pan, q = 1, radio = false) {
   src.start(t, Math.random()); src.stop(t + dur + 0.05);
 }
 function tone(freq, dur, type, vol, pan, endFreq) {
-  if (!ctx || vol < 0.003) return;
+  if (!ctx || !(vol >= 0.003) || !Number.isFinite(vol) || !Number.isFinite(freq) || !Number.isFinite(dur) || (endFreq !== undefined && !Number.isFinite(endFreq))) return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
