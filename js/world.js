@@ -281,6 +281,38 @@ export function buildWorld(scene, quality) {
       rails.forEach(([px, pz, yaw], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(px, 1.08, pz), q, one); railIM.setMatrixAt(i, m4); });
       railIM.count = rails.length; pilIM.receiveShadow = railIM.receiveShadow = true;
       g.add(pilIM, railIM);
+      // overhead pipe runs: a large and a small pipe along every wall just under the ceiling, wrapping round outside
+      // corners with elbows, held by hanger rods and clamp bands, with a flange every other bay
+      const pipeCol = { dam: 0x55663a, ship: 0x7a2a1c, rig: 0x2c4a66 }[mapDef.id] || 0x55663a;
+      const pM = [new THREE.MeshStandardMaterial({ color: pipeCol, roughness: 0.55, metalness: 0.35 }), M.metal];
+      const PIPES = [[0.21, 0.075, WALL_H - 0.46], [0.38, 0.042, WALL_H - 0.36]];
+      const segs = [[], []], elbows = [[], []], hangers = [], flanges = [], X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), basis = new THREE.Matrix4();
+      for (const [x, y] of walls) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (solid(x + dx, y + dy)) continue;
+        const ax = dy, ay = dx, fx = (x + 0.5 + dx * 0.5) * C, fz = (y + 0.5 + dy * 0.5) * C, yaw = Math.atan2(dx, dy);
+        PIPES.forEach(([o, r, h], k) => {
+          segs[k].push([fx + dx * o, h, fz + dy * o, yaw]);
+          for (const sg of [-1, 1]) if (!solid(x + ax * sg, y + ay * sg)) elbows[k].push([fx + ax * sg * C / 2, h, fz + ay * sg * C / 2, dx, dy, ax * sg, ay * sg]);
+        });
+        hangers.push([fx + dx * 0.21, fz + dy * 0.21, yaw]);
+        if ((x + y) % 2) flanges.push([fx + dx * 0.21 + ax * C * 0.25, WALL_H - 0.46, fz + dy * 0.21 + ay * C * 0.25, yaw]);
+      }
+      PIPES.forEach(([o, r], k) => {
+        const sg = new THREE.CylinderGeometry(r, r, C, 8, 1, true); sg.rotateZ(Math.PI / 2);
+        const im = new THREE.InstancedMesh(sg, pM[k], Math.max(1, segs[k].length));
+        segs[k].forEach(([px, py, pz, yaw], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(px, py, pz), q, one); im.setMatrixAt(i, m4); }); im.count = segs[k].length;
+        const eg = new THREE.TorusGeometry(o, r, 6, 6, Math.PI / 2), em = new THREE.InstancedMesh(eg, pM[k], Math.max(1, elbows[k].length));
+        elbows[k].forEach(([px, py, pz, nx, nz, sx, sz], i) => { X.set(nx, 0, nz); Y.set(sx, 0, sz); Z.crossVectors(X, Y); basis.makeBasis(X, Y, Z).setPosition(px, py, pz); em.setMatrixAt(i, basis); }); em.count = elbows[k].length;
+        g.add(im, em);
+      });
+      const rodG = new THREE.CylinderGeometry(0.012, 0.012, 0.39, 6); rodG.translate(0, WALL_H - 0.195, 0);
+      const bandG = new THREE.TorusGeometry(0.081, 0.009, 4, 8); bandG.rotateY(Math.PI / 2); bandG.translate(0, WALL_H - 0.46, 0);
+      const rodIM = new THREE.InstancedMesh(rodG, M.dark, Math.max(1, hangers.length)), bandIM = new THREE.InstancedMesh(bandG, M.dark, Math.max(1, hangers.length));
+      hangers.forEach(([px, pz, yaw], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(px, 0, pz), q, one); rodIM.setMatrixAt(i, m4); bandIM.setMatrixAt(i, m4); }); rodIM.count = bandIM.count = hangers.length;
+      const flG = new THREE.CylinderGeometry(0.115, 0.115, 0.04, 10); flG.rotateZ(Math.PI / 2);
+      const flIM = new THREE.InstancedMesh(flG, pM[0], Math.max(1, flanges.length));
+      flanges.forEach(([px, py, pz, yaw], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(px, py, pz), q, one); flIM.setMatrixAt(i, m4); }); flIM.count = flanges.length;
+      g.add(rodIM, bandIM, flIM);
     }
     { // grime on the wall faces that look into open cells
       const gr = rng(500 + f * 17), base = [], streak = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
