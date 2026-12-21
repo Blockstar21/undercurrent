@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Undercurrent</title>
+<meta name="claude:search" content="Undercurrent is an original 3D stealth thriller set inside a hydroelectric dam at night. Play the Operator, who cuts the power, seals blast doors, fakes footsteps over the PA and takes guards down without a gun, or play Security hunting the intruder with flashlights and radios before the backup generator restarts. Works with touch, game controller, keyboard and mouse, and VR headsets. Asymmetric cat-and-mouse horror tactics game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#e8eef2;--dim:#8b98a3;--sodium:#d8c24a;--red:#ff3b30;--deep:#05080b;--panel:rgba(6,10,13,.82);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 Saira,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#view canvas{position:fixed;inset:0;display:block;width:100%!important;height:100%!important;transition:filter .25s}
+body.nv #view canvas{filter:sepia(1) hue-rotate(62deg) saturate(2.4) brightness(1.15) contrast(1.25)}
+body.nv #nvfx{opacity:1}
+#nvfx{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 2px,transparent 2px 4px),radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
+#slats{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:repeating-linear-gradient(0deg,#050607 0 34px,transparent 34px 52px),radial-gradient(ellipse,transparent 30%,#000 90%)}
+body.hidden #slats{opacity:1}
+#glare{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#fffbe8 0%,rgba(255,250,230,.7) 30%,rgba(255,250,230,0) 75%);transition:opacity .12s}
+#fade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
+button{font:600 17px "Saira Condensed",sans-serif;letter-spacing:.02em;color:var(--ink);background:#1b262e;border:0;border-radius:6px;min-height:46px;padding:10px 18px;cursor:pointer}
+button:focus-visible{outline:3px solid #7ff0ff;outline-offset:2px}
+button:hover{background:#263540}
+[hidden]{display:none!important}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+
+/* menu */
+#menu{background:linear-gradient(90deg,rgba(2,4,6,.92) 0%,rgba(2,4,6,.72) 42%,rgba(2,4,6,.1) 75%)}
+.menuBox{max-width:520px;width:100%;margin-left:clamp(0px,5vw,80px)}
+.kicker{font:600 15px "Saira Condensed",sans-serif;color:var(--sodium);letter-spacing:.04em}
+h1{font:800 clamp(48px,9vw,92px)/.9 "Saira Condensed",sans-serif;margin:6px 0 10px;letter-spacing:.01em;color:#f3f6f8;text-shadow:0 0 30px rgba(216,194,74,.18)}
+h1 span{color:var(--sodium)}
+.wave{display:block;width:min(420px,90%);height:18px;margin:-4px 0 14px;animation:drift 6s linear infinite}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-12px)}}
+.lede{color:#c7d0d6;margin:0 0 22px;max-width:44ch}
+.roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.role{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px 16px;min-height:96px;background:#141c22;border-left:4px solid var(--sodium)}
+.role.sec{border-left-color:#4aa8ff}
+.role b{font:800 24px "Saira Condensed",sans-serif}
+.role small{font:500 14px Saira,sans-serif;color:var(--dim);letter-spacing:0;margin-top:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.seg{display:flex;background:#10161b;border-radius:6px;padding:3px}
+.seg button{min-height:40px;padding:6px 14px;background:transparent}
+.seg button.on{background:var(--sodium);color:#0b0e10}
+.vr{background:#2a1f3d}
+label.sl{display:flex;gap:8px;align-items:center;color:var(--dim);font-size:14px}
+input[type=range]{accent-color:var(--sodium);width:110px}
+input[type=checkbox]{accent-color:var(--sodium);width:20px;height:20px}
+.online{margin-top:14px;padding:10px 12px;background:rgba(20,28,34,.8);border-radius:8px}
+.olab{font:800 20px "Saira Condensed",sans-serif;color:#4aa8ff;margin-right:4px}
+#netCode{width:84px;font:700 20px "Saira Condensed",sans-serif;letter-spacing:.15em;text-transform:uppercase;background:#0c1216;color:var(--ink);border:1px solid #2c353d;border-radius:6px;padding:8px;min-height:44px;-webkit-user-select:text;user-select:text}
+#netStatus{color:#c7d0d6;font-size:14px;margin-top:6px;min-height:1em}
+.foot{margin-top:18px;color:var(--dim);font-size:13px}
+
+/* hud */
+#hud{position:fixed;inset:0;pointer-events:none}
+.top{position:absolute;top:max(10px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;gap:16px;align-items:center}
+#timer{font:800 34px "Saira Condensed",sans-serif;padding:0 14px;background:rgba(0,0,0,.45);border-radius:6px;min-width:110px;text-align:center}
+#timer::before{content:"GENERATOR";display:block;font:600 11px Saira,sans-serif;color:var(--dim);letter-spacing:.06em;margin-top:2px}
+#timer.urgent{color:var(--red)}
+#guardsLeft{display:flex;gap:6px}
+#guardsLeft i{width:16px;height:30px;border-radius:8px 8px 3px 3px;background:#ffb020;display:block;box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+#guardsLeft i.chase{background:var(--red)}
+#guardsLeft i.down{background:#3a3f44}
+#guardsLeft i.you{background:#5cff7a}
+#guardsLeft i.human{box-shadow:0 0 0 2px #4aa8ff}
+body[data-mode=security] #guardsLeft i:not(.you):not(.down){background:#4aa8ff}
+.bars{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:220px;display:grid;gap:6px;font:600 13px "Saira Condensed",sans-serif;color:var(--dim)}
+.bar{height:9px;background:rgba(255,255,255,.1);border-radius:5px;overflow:hidden}
+.bar>div{height:100%;background:#4ad8ff;width:100%}
+#nvbar{background:#5cff7a}
+#alarmBanner{display:none;position:fixed;top:54px;left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:6px;background:rgba(120,20,0,.55);color:#ffb04a;font:700 13px system-ui,sans-serif;letter-spacing:.2em;pointer-events:none;animation:albl 1s infinite}
+body.alarm #alarmBanner{display:block}
+@keyframes albl{50%{opacity:.35}}
+#zone{font:700 15px "Saira Condensed",sans-serif;color:var(--ink)}
+body.touch .bars{bottom:auto;top:max(64px,calc(env(safe-area-inset-top) + 56px));width:170px}
+body[data-mode=security] .op-only{display:none!important}
+body[data-mode=operator] .sec-only{display:none!important}
+#radio{position:absolute;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));max-width:min(42vw,380px);font:500 14px Saira,sans-serif;display:grid;gap:4px}
+#radio div{background:rgba(0,0,0,.5);padding:4px 8px;border-left:3px solid #4aa8ff;border-radius:3px}
+#radio b{color:#4aa8ff;margin-right:4px}
+body.touch #radio{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));font-size:12px;max-width:46vw}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.55)}
+#prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);font:700 20px "Saira Condensed",sans-serif;background:rgba(0,0,0,.6);padding:6px 14px;border-radius:5px;color:var(--sodium);white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(640px,80vw);text-align:center;background:rgba(0,0,0,.65);padding:8px 14px;border-radius:6px;font-size:15px;opacity:0;transition:opacity .4s}
+#hint.show{opacity:1}
+body.touch #hint{bottom:auto;top:36%;}
+#detect{position:absolute;left:50%;top:max(70px,calc(env(safe-area-inset-top) + 64px));width:64px;height:64px;margin-left:-32px;border-radius:50%;background:conic-gradient(#ffb020 calc(var(--d)*360deg),rgba(255,255,255,.1) 0);-webkit-mask:radial-gradient(circle,transparent 22px,#000 23px);mask:radial-gradient(circle,transparent 22px,#000 23px)}
+#detect.hot{background:conic-gradient(var(--red) 360deg,transparent 0);animation:pulse .5s infinite alternate}
+@keyframes pulse{to{opacity:.5}}
+#detArrow{position:absolute;left:50%;top:max(70px,calc(env(safe-area-inset-top) + 64px));width:64px;height:64px;margin-left:-32px}
+#detArrow::before{content:"";position:absolute;left:26px;top:-12px;border:6px solid transparent;border-bottom:10px solid var(--red)}
+#compass{position:absolute;left:50%;top:max(150px,calc(env(safe-area-inset-top) + 142px));width:min(360px,60vw);height:22px;margin-left:min(-180px,-30vw);overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
+#cstrip{position:absolute;left:0;top:0;white-space:nowrap;font:700 14px "Saira Condensed",sans-serif;color:var(--dim);display:flex}
+#cstrip span{width:45px;text-align:center;flex:none}
+#cstrip span.c{color:var(--sodium)}
+#cfloor{position:absolute;left:50%;top:0;transform:translateX(-50%);font:700 13px "Saira Condensed",sans-serif;color:#0b0e10;background:var(--sodium);padding:0 6px;border-radius:3px;line-height:22px}
+body.touch #compass{top:calc(env(safe-area-inset-top) + 12px);width:40vw;margin-left:-20vw}
+body.touch #compass{display:none}
+#tut{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(60px,calc(env(safe-area-inset-top) + 56px));width:min(300px,44vw);background:rgba(6,10,13,.82);border-left:4px solid var(--sodium);border-radius:6px;padding:10px 12px;display:grid;gap:4px;pointer-events:auto}
+#tut small{color:var(--sodium);font:600 13px "Saira Condensed",sans-serif}#tut b{font:600 16px Saira,sans-serif}
+#tutSkip{min-height:32px;padding:2px 10px;font-size:14px;justify-self:start;background:#1b262e}
+body.touch #tut{top:auto;bottom:calc(240px + env(safe-area-inset-bottom));right:auto;left:max(12px,env(safe-area-inset-left))}
+#vrBtn{position:absolute;right:max(90px,calc(env(safe-area-inset-right) + 90px));top:max(12px,env(safe-area-inset-top));pointer-events:auto;min-height:38px;padding:4px 12px;font-size:15px}
+#calls{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(56px,calc(env(safe-area-inset-top) + 52px));display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+#calls button{min-height:34px;padding:2px 10px;font-size:14px;background:rgba(20,40,60,.7);border-left:3px solid #4aa8ff}
+body.touch #calls{top:auto;bottom:calc(250px + env(safe-area-inset-bottom));flex-direction:row}
+#pauseBtn{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));pointer-events:auto;min-height:38px;padding:4px 12px;background:rgba(0,0,0,.5);font-size:15px}
+body.steamy #hud::after{content:"";position:fixed;inset:0;background:radial-gradient(ellipse,rgba(200,210,215,.05),rgba(200,210,215,.25))}
+#clickhint{position:absolute;left:50%;top:44%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:5px;font-size:14px;color:var(--dim)}
+
+/* touch */
+#touch{position:fixed;inset:0}
+#stick{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.05);pointer-events:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.3)}
+.tb{position:fixed;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:rgba(10,16,20,.55);border:2px solid rgba(255,255,255,.22);font:700 13px "Saira Condensed",sans-serif;color:var(--ink);text-align:center;line-height:1}
+.tb.on{background:rgba(216,194,74,.5)}
+.tb.lit{border-color:var(--sodium);color:var(--sodium)}
+.tb.big{width:84px;height:84px;font-size:16px;background:rgba(216,194,74,.25);border-color:var(--sodium)}
+#tAct{right:calc(26px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom))}
+#tCrouch{right:calc(124px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
+#tTrap{right:calc(36px + env(safe-area-inset-right));bottom:calc(140px + env(safe-area-inset-bottom))}
+#tAux{right:calc(116px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom))}
+#tDecoy{right:calc(196px + env(safe-area-inset-right));bottom:calc(190px + env(safe-area-inset-bottom));width:56px;height:56px}
+#tSprint{left:calc(26px + env(safe-area-inset-left));bottom:calc(170px + env(safe-area-inset-bottom));width:56px;height:56px}
+#tTablet{right:calc(20px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));border-radius:10px;width:78px;height:52px;background:rgba(216,194,74,.22);border-color:var(--sodium)}
+#btnUp{right:calc(200px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));background:rgba(47,191,106,.4)}
+#btnDown{right:calc(200px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom));background:rgba(47,191,106,.4)}
+
+/* tablet */
+#tabletWrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+.tabletFrame{position:relative;width:min(96vw,calc((100vh - 30px)*1.6),1100px);aspect-ratio:1.6;background:#1a1f24;border-radius:22px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.6),inset 0 0 0 2px #2c353d}
+#tabletCanvasHost{width:100%;height:100%;border-radius:10px;overflow:hidden;touch-action:none}
+#tabletCanvasHost canvas{width:100%;height:100%;display:block}
+#tabletClose{position:absolute;right:-6px;top:-14px;min-height:36px;padding:2px 12px;border-radius:18px;background:#2c353d}
+
+/* end + help */
+#end,#help,#pause{justify-content:center;background:rgba(2,4,6,.82)}
+.card{background:#0c1216;border-top:4px solid var(--sodium);border-radius:8px;padding:26px;max-width:560px;width:100%}
+#endTitle{font:800 54px/1 "Saira Condensed",sans-serif;margin:0 0 8px}
+#endTitle.win{color:#5cff7a}#endTitle.lose{color:var(--red)}
+#awards{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#awards div{background:rgba(216,194,74,.14);border:1px solid rgba(216,194,74,.5);border-radius:6px;padding:6px 10px;display:flex;flex-direction:column}
+#awards b{font:800 18px "Saira Condensed",sans-serif;color:var(--sodium)}#awards span{font-size:13px;color:#c7d0d6}
+#endStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0}
+#endStats div{background:#141c22;padding:10px 12px;border-radius:6px;display:flex;flex-direction:column}
+#endStats span{color:var(--dim);font-size:13px}#endStats b{font:700 24px "Saira Condensed",sans-serif}
+#help .card{max-height:88vh;overflow:auto;max-width:760px}
+#help h2{font:800 34px "Saira Condensed",sans-serif;margin:0 0 6px}
+#help h3{font:700 20px "Saira Condensed",sans-serif;margin:16px 0 4px;color:var(--sodium)}
+#help p,#help li{color:#c7d0d6;font-size:15px}
+#help table{width:100%;border-collapse:collapse;font-size:14px}
+#help td{padding:5px 6px;border-bottom:1px solid #1d272e;color:#c7d0d6;vertical-align:top}
+#help td:first-child{color:var(--ink);font-weight:600;width:28%}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#000;font:700 22px "Saira Condensed",sans-serif;color:var(--sodium)}
+@media (max-width:640px){.roles{grid-template-columns:1fr}.role{min-height:76px}#menu{background:rgba(2,4,6,.78);align-items:flex-end}.menuBox{margin:0}h1{font-size:58px}.wave{display:block;width:min(420px,90%);height:18px;margin:-4px 0 14px;animation:drift 6s linear infinite}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-12px)}}
+.lede{font-size:15px}}
+
+/* phones held sideways: compact HUD and controls that leave the middle of the screen clear */
+@media (orientation:landscape) and (max-height:540px){
+  .overlay{align-items:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #menu{align-items:flex-start}
+  h1{font-size:46px;margin:2px 0 6px}.wave{margin:-2px 0 8px}.lede{margin:0 0 10px;font-size:14px}
+  .menuBox{max-width:min(600px,64vw)}
+  .role{min-height:58px;padding:8px 12px}
+  button{min-height:40px;padding:6px 14px}
+  body.touch .top{top:max(6px,env(safe-area-inset-top));gap:10px}
+  body.touch #timer{font-size:24px;min-width:86px}
+  body.touch #timer::before{font-size:9px}
+  body.touch #guardsLeft i{width:12px;height:22px}
+  body.touch #detect{top:calc(env(safe-area-inset-top) + 50px);width:46px;height:46px;margin-left:-23px}
+  body.touch .bars{top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:150px;gap:3px;font-size:11px}
+  body.touch .bar{height:6px}
+  body.touch #radio{top:calc(max(8px,env(safe-area-inset-top)) + 112px);bottom:auto;left:max(10px,env(safe-area-inset-left));max-width:32vw;font-size:11px;gap:3px}
+  body.touch #radio div{padding:2px 6px}
+  body.touch #radio div:nth-last-child(n+3){display:none}
+  body.touch #tut{top:calc(env(safe-area-inset-top) + 102px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:min(360px,38vw);padding:6px 10px;font-size:13px}
+  body.touch #tut b{font-size:14px}
+  body.touch #calls{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;right:auto;transform:translateX(-50%);flex-direction:row;gap:4px}
+  body.touch #calls button{min-height:30px;padding:2px 8px;font-size:12px}
+  body.touch #alarmBanner{top:auto;bottom:calc(46px + env(safe-area-inset-bottom))}
+  body.touch #prompt{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));font-size:17px}
+  body.touch #hint{top:calc(env(safe-area-inset-top) + 64px);font-size:13px;max-width:44vw}
+  .tb{width:52px;height:52px;font-size:12px}
+  .tb.big{width:76px;height:76px;font-size:15px}
+  #tAct{right:calc(18px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}
+  #tCrouch{right:calc(104px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom))}
+  #tTrap{right:calc(20px + env(safe-area-inset-right));bottom:calc(104px + env(safe-area-inset-bottom))}
+  #tAux{right:calc(88px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom))}
+  #tDecoy{right:calc(158px + env(safe-area-inset-right));bottom:calc(52px + env(safe-area-inset-bottom));width:46px;height:46px}
+  #tSprint{left:calc(16px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));width:48px;height:48px}
+  #btnUp{right:calc(160px + env(safe-area-inset-right));bottom:calc(166px + env(safe-area-inset-bottom))}
+  #btnDown{right:calc(160px + env(safe-area-inset-right));bottom:calc(108px + env(safe-area-inset-bottom))}
+  #tTablet{top:calc(56px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:70px;height:42px}
+  #tabletWrap{padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+  .tabletFrame{padding:7px;border-radius:14px;width:min(98vw,calc((100vh - 14px)*1.6))}
+  #pauseBtn,#vrBtn{min-height:32px;padding:2px 10px;font-size:13px}
+}
+/* phone held upright during play: suggest turning it */
+#rotateHint{display:none;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:rgba(6,10,13,.85);border:1px solid var(--sodium);border-radius:10px;padding:12px 16px;text-align:center;font:600 15px Saira,sans-serif;max-width:76vw;animation:rotfade 7s forwards}
+#rotateHint i{display:block;font-style:normal;font-size:30px;line-height:1;margin-bottom:4px;animation:rotspin 1.6s ease-in-out infinite}
+@keyframes rotfade{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes rotspin{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){body.touch #rotateHint{display:block}}
+@media (prefers-reduced-motion:reduce){#detect.hot{animation:none}}
+</style>
+</head>
+<body>
+<div id="loading">Powering up Kestrel Falls…</div>
+<div id="view"></div>
+<div id="nvfx"></div>
+<div id="slats"></div>
+<div id="glare"></div>
+<div id="fade"></div>
+
+<section id="menu" class="overlay">
+  <div class="menuBox">
+    <div class="kicker" id="kicker">Kestrel Falls Hydro Station · 02:14 AM</div>
+    <h1>UNDER<span>CURRENT</span></h1>
+    <svg class="wave" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path d="M0 9 Q25 0 50 9 T100 9 T150 9 T200 9 T250 9 T300 9 T350 9 T400 9" fill="none" stroke="#d8c24a" stroke-width="2.5"/><path d="M0 14 Q25 5 50 14 T100 14 T150 14 T200 14 T250 14 T300 14 T350 14 T400 14" fill="none" stroke="#4aa8ff" stroke-opacity=".5" stroke-width="1.5"/></svg>
+    <p class="lede">One intruder with the keys to the building. Four guards with flashlights. Cut the power, seal the doors, fake footsteps over the PA, and take them down one by one before the backup generator comes back online.</p>
+    <div class="roles">
+      <button class="role" data-start="operator"><b>Play the Operator</b><small>No gun. Control the power, doors and PA. Take down 4 guards.</small></button>
+      <button class="role sec" data-start="security"><b>Play Security</b><small>Flashlight and radio. Hunt the intruder with 3 teammates.</small></button>
+    </div>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Facility"><button data-map="dam">Hydro dam</button><button data-map="ship">Cargo ship</button><button data-map="rig">Oil rig</button></div>
+    </div>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Difficulty"><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
+      <button id="helpBtn">How to play</button>
+    </div>
+    <div class="row vr" hidden style="background:none">
+      <button class="vr" data-start="operator" data-vr="1">Operator in VR</button>
+      <button class="vr" data-start="security" data-vr="1">Security in VR</button>
+    </div>
+    <div class="online" id="online" hidden>
+      <div class="row"><b class="olab">Online</b><input id="netCode" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Room code"><button id="hostBtn">Host as Operator</button><button id="joinBtn">Join as Security</button><button id="netStart" hidden style="background:var(--sodium);color:#0b0e10">Start match</button></div>
+      <div id="netStatus"></div>
+      <div class="foot" style="margin-top:4px">Up to 4 friends play Security. Each needs a Claude account and access to this page.</div>
+    </div>
+    <div class="row"><label class="sl">Look speed <input id="sens" type="range" min="0.4" max="2.2" step="0.1"></label><label class="sl">Volume <input id="vol" type="range" min="0" max="1.5" step="0.05"></label><label class="sl"><input id="inv" type="checkbox"> Invert look</label></div>
+    <div class="foot">Touch, controller, keyboard and mouse, and VR headsets. Headphones help: sound gives everyone away.</div>
+  </div>
+</section>
+
+<section id="hud" hidden>
+  <div id="radio"></div>
+  <div class="top"><div id="guardsLeft"></div><div id="timer">5:00</div></div>
+  <div id="alarmBanner">ALARM</div>
+  <div id="rotateHint"><i>📱</i>Turn your phone sideways for the best view</div>
+  <div id="compass"><div id="cstrip"></div><b id="cfloor">L1</b></div>
+  <div id="detect" hidden></div><div id="detArrow"></div>
+  <div id="cross"></div>
+  <div id="prompt" hidden></div>
+  <div id="clickhint" hidden>Click to look around</div>
+  <div class="bars">
+    <div id="zone"></div>
+    <div class="op-only">VISIBILITY<div class="bar"><div id="vis"></div></div></div>
+    <div class="op-only">GRID CHARGE<div class="bar"><div id="energy"></div></div></div>
+    <div class="op-only">NIGHT VISION<div class="bar"><div id="nvbar"></div></div></div>
+    <div class="op-only">STAMINA<div class="bar"><div id="stam"></div></div></div>
+    <div class="sec-only">FLASHLIGHT<div class="bar"><div id="batbar"></div></div></div>
+    <div id="traps"></div>
+  </div>
+  <div id="hint"></div>
+  <div id="tut" hidden><small id="tutStep"></small><b id="tutText"></b><button id="tutSkip">Skip tips</button></div>
+  <button id="pauseBtn">Pause</button>
+  <button id="vrBtn" class="vr" hidden>Enter VR</button>
+  <div id="calls" class="sec-only"><button data-call="0">Backup</button><button data-call="1">Spotted</button><button data-call="2">Breaker</button><button data-call="3">Lockers</button></div>
+</section>
+
+<section id="touch" hidden>
+  <div id="stick" hidden><div id="knob"></div></div>
+  <div class="tb big" id="tAct" data-b="act">ACT</div>
+  <div class="tb" id="tCrouch" data-b="crouch">CROUCH</div>
+  <div class="tb" id="tTrap" data-b="trap"><span class="op-only">TRAP</span><span class="sec-only">PING</span></div>
+  <div class="tb op-only" id="tDecoy" data-b="decoy">DECOY</div>
+  <div class="tb" id="tAux" data-b="aux"><span class="op-only">NIGHT<br>VISION</span><span class="sec-only">LIGHT</span></div>
+  <div class="tb" id="tSprint" data-b="sprint">RUN</div>
+  <div class="tb" id="tTablet" data-b="tablet"><span class="op-only">TABLET</span><span class="sec-only">MAP</span></div>
+  <div class="tb" id="btnUp" data-b="up" hidden>▲ UP</div>
+  <div class="tb" id="btnDown" data-b="down" hidden>▼ DOWN</div>
+</section>
+
+<section id="tabletWrap" hidden>
+  <div class="tabletFrame"><div id="tabletCanvasHost"></div><button id="tabletClose">Close</button></div>
+</section>
+
+<section id="pause" class="overlay" hidden>
+  <div class="card">
+    <h2 id="pauseTitle" style="font:800 44px/1 'Saira Condensed',sans-serif;margin:0 0 14px">Paused</h2>
+    <div class="row"><label class="sl">Look speed <input id="sens2" type="range" min="0.4" max="2.2" step="0.1"></label></div>
+    <div class="row"><label class="sl">Volume <input id="vol2" type="range" min="0" max="1.5" step="0.05"></label><label class="sl"><input id="inv2" type="checkbox"> Invert look</label></div>
+    <div class="row"><button id="resume" style="background:var(--sodium);color:#0b0e10">Resume</button><button id="pauseQuit">Quit to menu</button></div>
+  </div>
+</section>
+
+<section id="end" class="overlay" hidden>
+  <div class="card">
+    <h2 id="endTitle">Captured</h2>
+    <p id="endReason"></p>
+    <div id="awards"></div>
+    <div id="endStats"></div>
+    <div class="row"><button id="again" style="background:var(--sodium);color:#0b0e10">Play again</button><button id="menuBtn">Main menu</button></div>
+  </div>
+</section>
+
+<section id="help" class="overlay" hidden>
+  <div class="card">
+    <h2>How to play</h2>
+    <p>Pick a facility on the title screen. <b>Kestrel Falls</b> is a three-level dam: the Turbine Hall, the Control Deck and the Intake Gallery. The <b>MV Grey Heron</b> is a cargo ship: a hold stacked with containers, a crew deck of cabins, and the bridge deck. <b>Blackwater Platform</b> is an offshore oil rig: a pump deck full of tanks, the living quarters, and the drill floor up top. Each level is split into four rooms with their own power, and stairs and an elevator join the levels.</p>
+    <h3>As the Operator</h3>
+    <ul>
+      <li>Open the <b>tablet</b> to run the building. Cutting power drops a room to red emergency lights; cut again for total blackout. Guards switch to flashlights, which only see in a narrow cone.</li>
+      <li><b>Seal blast doors</b> to split the squad. Guards can cut through a sealed door, but it takes them a while.</li>
+      <li><b>PA lure</b> plays fake footsteps from a room's speaker. Guards go to check it.</li>
+      <li><b>Steam</b> floods a room. Nobody sees more than a few steps, flashlights included.</li>
+      <li>Your cameras only show guards in rooms that still have power.</li>
+      <li>Throw a <b>decoy</b> to pull guards toward its beeping.</li>
+      <li>Get behind a guard and <b>take them down</b>. A guard stunned by a <b>shock trap</b> can be taken down from any side.</li>
+      <li>Getting seen sets off the <b>alarm</b>: klaxons, beacons, and faster guards until things stay quiet for 20 seconds. Step around puddles too, since splashing is loud and wet boots leave <b>footprints</b> guards can follow.</li>
+      <li>Each wing has a <b>security camera</b> sweeping the room. If it holds you in view, the alarm goes up. Cut that wing's power to blind it.</li>
+      <li>Yellow <b>maintenance ladders</b> link the floors. Only you can climb them, so they make a good escape.</li>
+      <li>Press act next to a downed guard to <b>drag the body</b>. Stuff it in a locker or leave it in the dark, because guards who spot a body call it in.</li>
+      <li>Crawl through <b>vents</b> (low grates in the walls). Guards cannot follow you in.</li>
+      <li>Duck into a <b>locker</b> to break a chase. Guards who lost you nearby may check the lockers.</li>
+      <li>The <b>visibility</b> bar shows how easy you are to see where you stand: green in the dark, red under the lights.</li>
+      <li>Running is loud, walking is quieter, crouching is silent. The ring at the top fills when a guard is noticing you. Full red means they are coming.</li>
+      <li>Guards reset breakers, radio each other and find their downed teammates. Take all four down before the generator timer runs out.</li>
+    </ul>
+    <h3>As Security</h3>
+    <ul>
+      <li>Your flashlight is your eyes when the power is out. Find the intruder, get close and grab them. Check lockers: the intruder hides in them.</li>
+      <li>Hold ACT at a room's breaker panel to bring its power back. Hold ACT at a sealed blast door to cut through.</li>
+      <li>Press <b>ping</b> (Q, X on a controller, PING on touch) to send two teammates to the spot you are looking at.</li>
+      <li>Radio callouts (keys 1 to 4, or the buttons on the right) tell your team what you need.</li>
+      <li>Your three teammates come running when you call a sighting. Survive until the generator comes back and you win.</li>
+    </ul>
+    <h3>Controls</h3>
+    <table>
+      <tr><td>Keyboard</td><td>WASD move, mouse look, Shift run, C crouch, Space vault over crates (or just push into them), Z and X lean, E act / take down / stairs up, R stairs down, Tab tablet, Q trap, G decoy, N night vision (F flashlight as Security). Arrow keys and Enter work inside the tablet, + and − (or Z and X) zoom the map, and you can drag or scroll the wheel on it.</td></tr>
+      <tr><td>Controller</td><td>Left stick move, right stick look, RT run, R3 vault, A act, B crouch, X trap, Y tablet, LB night vision / flashlight, D-pad down for stairs down, D-pad left decoy. In the tablet, LT and RT zoom the map and the right stick pans it. In the tablet: D-pad to move, A to press, LB/RB to change level, B to close.</td></tr>
+      <tr><td>Touch</td><td>Left side to move, right side to look. Buttons for act, crouch, run, trap, night vision and the tablet. Pinch the tablet map to zoom, drag to pan.</td></tr>
+      <tr><td>VR</td><td>Left stick move, right stick snap turn (push up or down on stairs). Right trigger act or press tablet buttons, left grip or Y opens the tablet on your left hand, left trigger night vision / flashlight, X trap, A crouch (or really crouch), right grip run, right stick click decoy.</td></tr>
+    </table>
+    <div class="row"><button id="helpClose" style="background:var(--sodium);color:#0b0e10">Got it</button></div>
+  </div>
+</section>
+
+<script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
