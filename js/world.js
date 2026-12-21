@@ -237,6 +237,34 @@ export function buildWorld(scene, quality) {
     });
     wm.castShadow = wm.receiveShadow = wb.receiveShadow = true;
     g.add(wm, wb);
+    { // soften the wall blocks: a concave cove where wall meets floor, a rounded cornice under the ceiling,
+      // and bullnosed steel corner guards (hazard-striped below, painted steel above) on every outside corner
+      const solid = (xx, yy) => { const n = cell(f, xx, yy); return !n || n === '#' || n === 'v'; };
+      const faces = [], corners = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+      for (const [x, y] of walls) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!solid(x + dx, y + dy)) faces.push([(x + 0.5 + dx * 0.5) * C, (y + 0.5 + dy * 0.5) * C, Math.atan2(dx, dy)]);
+        for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!solid(x + sx, y) && !solid(x, y + sy) && !solid(x + sx, y + sy)) corners.push([(x + 0.5 + sx * 0.5) * C - sx * 0.06, (y + 0.5 + sy * 0.5) * C - sy * 0.06]);
+      }
+      const cv = new THREE.Shape(); cv.moveTo(0, 0); cv.lineTo(0.11, 0); cv.absarc(0.11, 0.11, 0.11, -Math.PI / 2, Math.PI, true); cv.lineTo(0, 0);
+      const coveGeo = new THREE.ExtrudeGeometry(cv, { depth: C, bevelEnabled: false, curveSegments: 3 }); coveGeo.translate(0, 0, -C / 2); coveGeo.rotateY(Math.PI / 2);
+      const cn = new THREE.Shape(); cn.moveTo(0, 0); cn.lineTo(0, -0.13); cn.absarc(0, 0, 0.13, -Math.PI / 2, 0, false); cn.lineTo(0, 0);
+      const cornGeo = new THREE.ExtrudeGeometry(cn, { depth: C, bevelEnabled: false, curveSegments: 3 }); cornGeo.translate(0, 0, -C / 2); cornGeo.rotateY(Math.PI / 2);
+      // after rotateY(+90) the profile's x points along -z; flip it so the profile points out of the face (+z of the face's yaw)
+      coveGeo.rotateY(Math.PI); cornGeo.rotateY(Math.PI);
+      const coveIM = new THREE.InstancedMesh(coveGeo, M.metal, Math.max(1, faces.length)), cornIM = new THREE.InstancedMesh(cornGeo, M.metal, Math.max(1, faces.length));
+      faces.forEach(([px, pz, yaw], i) => {
+        q.setFromAxisAngle(up, yaw);
+        m4.compose(new THREE.Vector3(px, 0, pz), q, one); coveIM.setMatrixAt(i, m4);
+        m4.compose(new THREE.Vector3(px, WALL_H + 0.001, pz), q, one); cornIM.setMatrixAt(i, m4);
+      });
+      coveIM.count = cornIM.count = faces.length; coveIM.receiveShadow = cornIM.receiveShadow = true;
+      const lowH = 1.1, gLow = new THREE.CylinderGeometry(0.085, 0.085, lowH, 10, 1, true); gLow.translate(0, lowH / 2, 0);
+      const gHigh = new THREE.CylinderGeometry(0.085, 0.085, WALL_H - lowH, 10, 1, true); gHigh.translate(0, lowH + (WALL_H - lowH) / 2, 0);
+      const gLowIM = new THREE.InstancedMesh(gLow, M.hazard, Math.max(1, corners.length)), gHighIM = new THREE.InstancedMesh(gHigh, M.metal, Math.max(1, corners.length));
+      corners.forEach(([px, pz], i) => { m4.makeTranslation(px, 0, pz); gLowIM.setMatrixAt(i, m4); gHighIM.setMatrixAt(i, m4); });
+      gLowIM.count = gHighIM.count = corners.length; gLowIM.receiveShadow = gHighIM.receiveShadow = true;
+      g.add(coveIM, cornIM, gLowIM, gHighIM);
+    }
     { // grime on the wall faces that look into open cells
       const gr = rng(500 + f * 17), base = [], streak = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
       for (const [x, y] of walls) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
