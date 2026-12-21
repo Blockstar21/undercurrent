@@ -1239,4 +1239,4 @@ $('tutSkip').addEventListener('click', () => { tutI = -1; $('tut').hidden = true
 if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) document.querySelectorAll('.vr').forEach(e => e.hidden = false); }).catch(() => { });
 document.body.classList.toggle('touch', isTouch);
 $('loading').hidden = true;
-window.__uc = { THREE, makeHuman, animateHuman, renderer, get cine() { return cine; }, get G() { return G; }, look, get world() { return world; }, camera, startGame, net };
+window.__uc = { THREE, makeHuman, animateHuman, renderer, cell, get cine() { return cine; }, get G() { return G; }, look, get world() { return world; }, camera, startGame, net };
