@@ -100,9 +100,18 @@ const hands = new THREE.Group(); camera.add(hands);
     const cuff = mk(new THREE.CylinderGeometry(0.039, 0.036, 0.034, 18, 1, true), cuffM, 0, 0, 0.045, H); cuff.rotation.x = Math.PI / 2; cuff.material.side = THREE.DoubleSide; cuff.scale.set(1, 1, 0.84);
     const band = mk(new THREE.TorusGeometry(0.038, 0.003, 4, 20), reflM, 0, 0, 0.034, H); band.scale.set(1, 0.84, 1); band.visible = false;
     const wrist = mk(cap(0.03, 0.03), glove, 0, 0, 0.018, H); wrist.rotation.x = Math.PI / 2; wrist.scale.set(1.12, 1, 0.75);
-    // palm: an extruded pad, slightly cupped, with a leather patch underneath
-    const palm = mk(new THREE.ExtrudeGeometry(rrect(0.072, 0.078, 0.02), { depth: 0.018, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 3 }), glove, 0, -0.009, -0.03, H); palm.rotation.x = -Math.PI / 2;
-    mk(new THREE.ExtrudeGeometry(rrect(0.05, 0.05, 0.014), { depth: 0.003, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2 }), leather, 0, -0.019, -0.03, H).rotation.x = Math.PI / 2;
+    // palm: sculpted, broad and squared at the knuckles, narrower at the wrist, a flat back, a padded palm
+    // (underneath, -y) with a thumb mound, and a leather patch moulded over the palm pad
+    const palmGeo = (inflate) => { const g = new THREE.SphereGeometry(1, 24, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const r0 = Math.hypot(x, y), r1 = Math.pow(Math.max(0, 1 - Math.abs(z) ** 4), 0.25); if (r0 > 1e-5) { x *= r1 / r0; y *= r1 / r0; }
+        const w = 0.036 * (0.82 + 0.18 * (1 - (z + 1) / 2)), under = y < 0;
+        let yy = y * (under ? 0.0145 : 0.0105) * (1 - 0.25 * Math.abs(x) ** 3);
+        if (under) yy += 0.006 * Math.exp(-(((x * side + 0.55) / 0.35) ** 2) - (((z - 0.15) / 0.55) ** 2)) * y; // thumb mound
+        p.setXYZ(i, x * w * inflate, yy * inflate, z * 0.04 * inflate); }
+      g.computeVertexNormals(); return g; };
+    mk(palmGeo(1), glove, 0, 0.0, -0.03, H);
+    { const pad = mk(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), leather, 0, -0.004, -0.032, H); pad.scale.set(0.027, 0.0125, 0.03); }
     // knuckle armour: a moulded plate and four studs
     const kn = mk(new THREE.ExtrudeGeometry(rrect(0.068, 0.022, 0.009), { depth: 0.006, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 2 }), armor, 0, 0.014, -0.058, H); kn.rotation.x = -Math.PI / 2 - 0.15;
     const back = mk(new THREE.ExtrudeGeometry(rrect(0.05, 0.03, 0.01), { depth: 0.004, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 }), armor, 0, 0.013, -0.025, H); back.rotation.x = -Math.PI / 2;
