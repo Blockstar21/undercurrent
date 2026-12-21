@@ -190,6 +190,25 @@ const capSeams = () => { // seam ridges between the six panels, with a row of st
 // Matte moulded armour for the intruder's shins and forearms: a shade lighter than the suit so the shapes read in the dark.
 const _opArm = new WeakMap();
 const opArmorM = (M) => { if (!_opArm.has(M)) { const m = new THREE.MeshStandardMaterial({ color: 0x1e2328, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }); _opArm.set(M, m); } return _opArm.get(M); };
+// Boot upper swept heel to toe: each cross-section is a flat-bottomed rounded arch whose width and height
+// follow the foot (heel counter, high instep into the shaft, wide ball, low rounded toe box).
+const bootZ = (u) => 0.052 - u * 0.232;
+const bootTop = (u) => u < 0.32 ? -0.004 : u < 0.78 ? -0.004 - 0.044 * ((u - 0.32) / 0.46) ** 1.3 : -0.048 - 0.006 * (u - 0.78) / 0.22;
+const bootGeo = () => G('bootupper', () => {
+  const NU = 26, NA = 18, pos = [], idx = [], yb = -0.09;
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, z = bootZ(u), end = Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, u)))), 0.42);
+    const w = (0.047 + 0.013 * Math.exp(-(((u - 0.62) / 0.22) ** 2)) - (u > 0.85 ? (u - 0.85) * 0.06 : 0)) * end, top = yb + (bootTop(u) - yb) * (0.25 + 0.75 * end);
+    for (let j = 0; j <= NA; j++) {
+      const a = j / NA * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      const x = w * Math.sign(c) * Math.abs(c) ** 0.7, yy = sn >= 0 ? yb + (top - yb) * (0.45 + 0.55 * sn ** 0.8) : yb + (top - yb) * 0.45 * (1 - Math.abs(sn) ** 3);
+      pos.push(x, yy, z);
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); return g;
+});
 // Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
 const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
   const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
@@ -358,11 +377,12 @@ export function makeHuman(opts = {}) {
     const ankle = joint(knee, 0, -0.43, 0);
     // boot: shaft, rounded toe box, heel, a thick lugged sole and laces up the front
     mesh(limb('bootshaft', [[0, 0.056], [0.5, 0.058], [1, 0.062]], 0.12, 1, 1.05), M.boot, ankle, 0, 0.07, 0);
-    const toe = mesh(G('toebox', () => { const g = new THREE.SphereGeometry(0.06, 18, 12); g.scale(0.9, 0.62, 1.75); return g; }), M.boot, ankle, 0, -0.04, -0.06);
-    mesh(G('heel', () => { const g = new THREE.SphereGeometry(0.055, 14, 10); g.scale(1, 0.75, 1); return g; }), M.boot, ankle, 0, -0.035, 0.012);
+    mesh(bootGeo(), M.boot, ankle, 0, 0, 0); // one sculpted upper: heel counter, instep, low toe box
     const sole = mesh(G('sole', () => { const sh = new THREE.Shape(); sh.moveTo(-0.05, 0.06); sh.lineTo(-0.056, -0.05); sh.quadraticCurveTo(-0.058, -0.168, 0, -0.172); sh.quadraticCurveTo(0.058, -0.168, 0.056, -0.05); sh.lineTo(0.05, 0.06); sh.quadraticCurveTo(0, 0.088, -0.05, 0.06); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 }); g.rotateX(Math.PI / 2); return g; }), M.gear, ankle, 0, -0.058, -0.015);
     for (let k = 0; k < 4; k++) { const lug = mesh(G('lug', () => { const g = rbox(0.09, 0.012, 0.01, 0.004).clone(); g.rotateX(Math.PI / 2); return g; }), M.gear, ankle, 0, -0.094, -0.13 + k * 0.05); lug.scale.x = k === 0 ? 0.7 : 1; }
-    if (kind === 'guard') for (let k = 0; k < 4; k++) { const lace = mesh(capsule(0.004, 0.04, 5), M.refl, ankle, 0, 0.06 - k * 0.028, -0.06 - k * 0.006); lace.rotation.z = Math.PI / 2; }
+    { // laces lying across the instep
+      for (let k = 0; k < 4; k++) { const u = 0.3 + k * 0.075, z = bootZ(u), y = bootTop(u) + 0.003; const lace = mesh(capsule(0.0032, 0.034, 5), std(0x2c3034, 0.8), ankle, 0, y, z); lace.rotation.z = Math.PI / 2; lace.rotation.y = (k % 2 ? 0.25 : -0.25); }
+    }
     return { hip, knee, ankle };
   });
   // torso
