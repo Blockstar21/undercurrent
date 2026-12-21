@@ -127,6 +127,13 @@ const earRimGeo = () => G('earrim', () => {
   const c = new THREE.CubicBezierCurve3(new THREE.Vector3(0.008, 0.026, 0), new THREE.Vector3(-0.004, 0.044, 0), new THREE.Vector3(-0.03, 0.02, 0), new THREE.Vector3(-0.008, -0.026, 0));
   return new THREE.TubeGeometry(c, 16, 0.0034, 6, false);
 });
+// Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
+const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
+  const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
+  const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.0005, d - bv * 2), bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 2, curveSegments: 4 });
+  g.translate(0, 0, -(d - bv * 2) / 2); return g;
+});
+const flapGeo = (w, h, d) => { const g = rbox(w, d, h, Math.min(0.008, h * 0.4)).clone(); g.rotateX(Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = Math.max(0, (-z / (d / 2))); p.setY(i, p.getY(i) - 0.012 * t * t); } g.computeVertexNormals(); return g; }; // pouch flap: rounded, its front edge folding down over the pouch
 function roundRectShape(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
 // Limb with a real silhouette: a lathe whose radius follows a profile from the joint down, so a thigh
 // swells then tapers into the knee, a calf bulges, a forearm narrows to the wrist. Ends are rounded.
@@ -193,6 +200,31 @@ function haloTex() {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2); const a = Math.max(0, 1 - r); const i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(255 * a * a); }
   _halo = new THREE.DataTexture(d, n, n); _halo.needsUpdate = true; return _halo;
 }
+// Uniform cloth: the twill weave plus creases where the fabric bunches at each end of a limb
+// (knees, elbows, waist and the backs of the joints) and side seams, on the limb's own lathe UVs.
+let clothN = null;
+function clothNormal() {
+  if (clothN) return clothN;
+  const W = 256, H = 256, ht = new Float32Array(W * H), d = new Uint8Array(W * H * 4);
+  let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const ph = Array.from({ length: 16 }, () => rnd() * 6.28);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, v = y / H, ends = Math.exp(-((v / 0.12) ** 2)) + Math.exp(-(((1 - v) / 0.14) ** 2));
+    const back = 0.5 + 0.5 * Math.cos((u - 0.25) * Math.PI * 2);            // folds gather more on one side of the joint
+    let h = 0;
+    for (let k = 0; k < 3; k++) h += Math.sin(v * (70 + k * 23) + Math.sin(u * 6.28 * (2 + k) + ph[k]) * (1.6 + k) + ph[k + 3]) * (0.55 - k * 0.12);
+    h *= ends * (0.45 + 0.55 * back);
+    h += 0.25 * Math.sin(v * 9 + Math.sin(u * 12.56 + ph[7]) * 2) * (1 - ends) * 0.4;  // soft drape down the middle
+    ht[y * W + x] = h;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const hx = ht[y * W + (x + 1) % W] - ht[y * W + (x + W - 1) % W], hy = ht[Math.min(H - 1, y + 1) * W + x] - ht[Math.max(0, y - 1) * W + x];
+    const wx = Math.sin(x * Math.PI / 2) * (((y >> 1) & 1) ? 1 : -1), wy = Math.sin(y * Math.PI / 2) * (((x >> 1) & 1) ? 1 : -1);
+    const seam = (x % 128 < 2 ? 1 : 0) * (x % 128 === 0 ? 1 : -1), i = (y * W + x) * 4;
+    d[i] = Math.max(0, Math.min(255, 128 - hx * 90 + wx * 18 + seam * 50)); d[i + 1] = Math.max(0, Math.min(255, 128 - hy * 90 + wy * 18)); d[i + 2] = 240; d[i + 3] = 255;
+  }
+  clothN = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); clothN.wrapS = clothN.wrapT = THREE.RepeatWrapping; clothN.magFilter = THREE.LinearFilter; clothN.minFilter = THREE.LinearMipmapLinearFilter; clothN.generateMipmaps = true; clothN.needsUpdate = true; return clothN;
+}
 function fabricNormal() {
   if (fabricN) return fabricN;
   const s = 64, d = new Uint8Array(s * s * 4);
@@ -217,7 +249,7 @@ export function makeHuman(opts = {}) {
     boot: std(0x0b0c0e, 0.6), glove: std(0x111315, 0.7), helmet: std(0x15181c, 0.5, 0.2),
     refl: std(0x15181c, 0.8), accent: new THREE.MeshBasicMaterial({ color: 0x55ff77 }),
   };
-  M.suit.normalMap = fabricNormal(); M.suit.normalScale = new THREE.Vector2(0.5, 0.5); M.vest.normalMap = fabricNormal(); M.vest.normalScale = new THREE.Vector2(0.8, 0.8);
+  M.suit.normalMap = clothNormal(); M.suit.normalScale = new THREE.Vector2(0.7, 0.7); M.vest.normalMap = fabricNormal(); M.vest.normalScale = new THREE.Vector2(0.8, 0.8);
   const root = new THREE.Group();
   if (kind === 'guard') { const hs = [1.0, 1.04, 0.95, 1.02][idx % 4], ws = [1.0, 1.08, 0.94, 1.12][idx % 4]; root.scale.set(ws, hs, ws); }
   const pelvis = joint(root, 0, 0.98, 0);
@@ -229,8 +261,8 @@ export function makeHuman(opts = {}) {
   const legs = [-1, 1].map(s => {
     const hip = joint(pelvis, s * 0.1, -0.05, 0);
     mesh(limb('thigh', [[0, 0.098], [0.18, 0.102], [0.55, 0.088], [0.9, 0.068], [1, 0.064]], 0.42, 1, 0.95), M.suit, hip, 0, 0.0, 0);
-    mesh(G('cargo', () => new THREE.BoxGeometry(0.045, 0.1, 0.09, 2, 2, 2)), M.suit, hip, s * 0.092, -0.2, 0.0).geometry.computeVertexNormals();
-    mesh(G('cargoflap', () => new THREE.BoxGeometry(0.05, 0.025, 0.095)), M.vest, hip, s * 0.094, -0.15, 0.0);
+    mesh(G('cargo', () => { const g = rbox(0.09, 0.1, 0.04, 0.012).clone(); g.rotateY(Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0.004) p.setX(i, p.getX(i) + 0.006 * (1 - (p.getY(i) / 0.05) ** 2)); g.computeVertexNormals(); return g; }), M.suit, hip, s * 0.092, -0.2, 0.0).scale.x = s; // bellows pocket, fuller at the middle
+    mesh(G('cargoflap', () => { const g = rbox(0.095, 0.028, 0.012, 0.005).clone(); g.rotateY(Math.PI / 2); return g; }), M.vest, hip, s * 0.094, -0.15, 0.0);
     if (kind === 'guard') { }
     else {
       const pad = mesh(G('opknee', () => { const g = new THREE.SphereGeometry(0.075, 18, 12, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.2, Math.PI * 0.6); g.rotateY(Math.PI / 2 + Math.PI); return g; }), M.vest, hip, 0, -0.44, 0.0); pad.scale.set(0.9, 1.1, 1.0);
@@ -254,7 +286,7 @@ export function makeHuman(opts = {}) {
     const toe = mesh(G('toebox', () => { const g = new THREE.SphereGeometry(0.06, 18, 12); g.scale(0.9, 0.62, 1.75); return g; }), M.boot, ankle, 0, -0.04, -0.06);
     mesh(G('heel', () => { const g = new THREE.SphereGeometry(0.055, 14, 10); g.scale(1, 0.75, 1); return g; }), M.boot, ankle, 0, -0.035, 0.012);
     const sole = mesh(G('sole', () => { const sh = new THREE.Shape(); sh.moveTo(-0.05, 0.06); sh.lineTo(-0.056, -0.05); sh.quadraticCurveTo(-0.058, -0.168, 0, -0.172); sh.quadraticCurveTo(0.058, -0.168, 0.056, -0.05); sh.lineTo(0.05, 0.06); sh.quadraticCurveTo(0, 0.088, -0.05, 0.06); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 }); g.rotateX(Math.PI / 2); return g; }), M.gear, ankle, 0, -0.058, -0.015);
-    for (let k = 0; k < 4; k++) { const lug = mesh(G('lug', () => new THREE.BoxGeometry(0.09, 0.008, 0.012)), M.gear, ankle, 0, -0.094, -0.13 + k * 0.05); lug.scale.x = k === 0 ? 0.7 : 1; }
+    for (let k = 0; k < 4; k++) { const lug = mesh(G('lug', () => { const g = rbox(0.09, 0.012, 0.01, 0.004).clone(); g.rotateX(Math.PI / 2); return g; }), M.gear, ankle, 0, -0.094, -0.13 + k * 0.05); lug.scale.x = k === 0 ? 0.7 : 1; }
     if (kind === 'guard') for (let k = 0; k < 4; k++) { const lace = mesh(capsule(0.004, 0.04, 5), M.refl, ankle, 0, 0.06 - k * 0.028, -0.06 - k * 0.006); lace.rotation.z = Math.PI / 2; }
     return { hip, knee, ankle };
   });
@@ -267,7 +299,7 @@ export function makeHuman(opts = {}) {
     for (const sd of [-1, 1]) { // front and back panels of the vest, rounded and padded
       const pl = mesh(G('vestpanel', () => new THREE.ExtrudeGeometry(roundRectShape(0.4, 0.36, 0.06), { depth: 0.035, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3, curveSegments: 6 })), M.vest, chest, 0, 0.03, sd * 0.118 - (sd < 0 ? 0.035 : 0));
       if (sd < 0) pl.position.z -= 0.012;
-      for (const y of [-0.06, 0.08]) { const b = mesh(G('reflband', () => new THREE.BoxGeometry(0.4, 0.028, 0.006)), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
+      for (const y of [-0.06, 0.08]) { const b = mesh(G('reflband', () => rbox(0.4, 0.028, 0.006, 0.003)), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
     }
     const vestSide = M.vest.clone(); vestSide.side = THREE.DoubleSide;
     for (const sd of [-1, 1]) { // cummerbund wrapping each side, joining the panels, with an adjuster strap
@@ -276,12 +308,12 @@ export function makeHuman(opts = {}) {
       const sh = mesh(G('vestshoulder', () => new THREE.TorusGeometry(0.135, 0.012, 6, 18, Math.PI)), M.vest, chest, sd * 0.125, 0.115, 0.0); sh.rotation.y = Math.PI / 2; sh.scale.set(1, 1, 3.2); sh.rotation.z = 0; sh.rotation.order = 'YXZ'; sh.rotation.x = -sd * 0.0;
       const pad = mesh(G('vestshpad', () => { const g = new THREE.CapsuleGeometry(0.03, 0.06, 4, 10); g.rotateX(Math.PI / 2); g.scale(1.3, 0.45, 1); return g; }), M.vest, chest, sd * 0.125, 0.255, 0.0);
     }
-    for (const x of [-0.12, 0, 0.12]) { const p = mesh(G('pouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.085, 0.1, 0.015), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 })), M.gear, chest, x, -0.085, -0.215); mesh(G('pouchflap', () => new THREE.BoxGeometry(0.09, 0.03, 0.05)), M.vest, chest, x, -0.03, -0.198); }
+    for (const x of [-0.12, 0, 0.12]) { const p = mesh(G('pouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.085, 0.1, 0.015), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 })), M.gear, chest, x, -0.085, -0.215); mesh(G('pouchflap', () => flapGeo(0.09, 0.03, 0.05)), M.vest, chest, x, -0.03, -0.198); }
     const radio = mesh(capsule(0.03, 0.08), M.gear, chest, -0.15, 0.13, -0.19); mesh(G('ant', () => new THREE.CylinderGeometry(0.006, 0.006, 0.16, 5)), M.gear, radio, 0, 0.13, 0);
-    mesh(G('vestled', () => new THREE.BoxGeometry(0.03, 0.012, 0.01)), M.accent, chest, 0.14, 0.17, -0.205);
+    mesh(G('vestled', () => rbox(0.03, 0.012, 0.01, 0.004)), M.accent, chest, 0.14, 0.17, -0.205);
     const packM = std(0x2e3b2e, 0.85); packM.normalMap = M.vest.normalMap; packM.normalScale = new THREE.Vector2(0.8, 0.8);
     mesh(G('gpack', () => new THREE.ExtrudeGeometry(roundRectShape(0.24, 0.3, 0.07), { depth: 0.045, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 4, curveSegments: 8 })), packM, chest, 0, 0.02, 0.19);
-    for (let k = 0; k < 4; k++) mesh(G('gweb', () => new THREE.BoxGeometry(0.22, 0.013, 0.006)), std(0x26321f, 0.9), chest, 0, 0.1 - k * 0.042, 0.283);
+    for (let k = 0; k < 4; k++) mesh(G('gweb', () => rbox(0.22, 0.013, 0.006, 0.003)), std(0x26321f, 0.9), chest, 0, 0.1 - k * 0.042, 0.283);
     const handle = mesh(G('ghandle', () => new THREE.TorusGeometry(0.035, 0.007, 5, 12, Math.PI)), M.gear, chest, 0, 0.17, 0.23);
     const pant = mesh(G('gpant', () => new THREE.CylinderGeometry(0.004, 0.007, 0.22, 6)), M.gear, chest, 0.1, 0.24, 0.22); pant.rotation.z = -0.12;
     const tape = mesh(G('tape', () => new THREE.PlaneGeometry(0.1, 0.025)), std(0xe8e4d8, 0.8), chest, 0.07, 0.13, -0.207); tape.rotation.y = Math.PI;
@@ -291,15 +323,15 @@ export function makeHuman(opts = {}) {
     for (const sd of [-1, 1]) {
       const st = mesh(capsule(0.012, 0.4, 6), M.gear, chest, sd * 0.08, 0.05, 0); st.rotation.z = sd * 0.42; st.scale.set(1, 1, 0.5);
       const strapF = mesh(G('opstrapF', () => new THREE.TorusGeometry(0.2, 0.01, 5, 24, Math.PI * 0.5)), M.gear, chest, sd * 0.11, 0.14, 0); strapF.rotation.set(0, Math.PI / 2, Math.PI * 0.25); strapF.scale.set(1, 1, 0.55);
-      const buckle = mesh(G('opbuckle', () => new THREE.BoxGeometry(0.03, 0.022, 0.012)), std(0x5a6066, 0.3, 0.8), chest, sd * 0.1, 0.17, -0.17);
+      const buckle = mesh(G('opbuckle', () => rbox(0.03, 0.022, 0.012, 0.005)), std(0x5a6066, 0.3, 0.8), chest, sd * 0.1, 0.17, -0.17);
     }
-    for (const x of [-0.09, 0, 0.09]) { mesh(G('oppouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.065, 0.085, 0.014), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 })), M.gear, chest, x, -0.03, -0.185); const lip = mesh(G('oppouchlip', () => new THREE.BoxGeometry(0.068, 0.018, 0.04)), M.vest, chest, x, 0.012, -0.175); }
+    for (const x of [-0.09, 0, 0.09]) { mesh(G('oppouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.065, 0.085, 0.014), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 })), M.gear, chest, x, -0.03, -0.185); const lip = mesh(G('oppouchlip', () => flapGeo(0.068, 0.018, 0.04)), M.vest, chest, x, 0.012, -0.175); }
     const tab = mesh(G('optab', () => new THREE.ExtrudeGeometry(roundRectShape(0.1, 0.07, 0.01), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 })), std(0x1b1f23, 0.4, 0.3), chest, 0, 0.13, -0.175);
     const scr = mesh(G('optabscr', () => new THREE.PlaneGeometry(0.084, 0.05)), new THREE.MeshBasicMaterial({ color: 0x1f6a3a }), chest, 0, 0.13, -0.1925); scr.rotation.y = Math.PI;
     
     const pack = mesh(G('oppack', () => { const g = new THREE.ExtrudeGeometry(roundRectShape(0.22, 0.28, 0.08), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 5, curveSegments: 8 }); return g; }), M.vest, chest, 0, 0.03, 0.15);
-    for (let k = 0; k < 3; k++) mesh(G('opweb', () => new THREE.BoxGeometry(0.2, 0.014, 0.008)), M.gear, chest, 0, 0.12 - k * 0.045, 0.232);
-    for (const sd of [-1, 1]) { const cs = mesh(G('opcomp', () => new THREE.BoxGeometry(0.012, 0.26, 0.09)), M.gear, chest, sd * 0.128, 0.03, 0.185); }
+    for (let k = 0; k < 3; k++) mesh(G('opweb', () => rbox(0.2, 0.014, 0.008, 0.003)), M.gear, chest, 0, 0.12 - k * 0.045, 0.232);
+    for (const sd of [-1, 1]) { const cs = mesh(G('opcomp', () => { const g = rbox(0.09, 0.26, 0.012, 0.014).clone(); g.rotateY(Math.PI / 2); return g; }), M.gear, chest, sd * 0.128, 0.03, 0.185); }
     const spool = mesh(lathe('opspool', [[0.045, -0.03], [0.05, -0.03], [0.05, -0.022], [0.035, -0.02], [0.035, 0.02], [0.05, 0.022], [0.05, 0.03], [0.045, 0.03]], 20), std(0x3a4046, 0.4, 0.5), chest, 0, -0.06, 0.245); spool.rotation.z = Math.PI / 2;
     mesh(G('opwire', () => new THREE.CylinderGeometry(0.036, 0.036, 0.038, 18)), std(0x8a5a2a, 0.5, 0.6), chest, 0, -0.06, 0.245).rotation.z = Math.PI / 2;
     const tool = mesh(capsule(0.018, 0.16, 8), std(0x3a4046, 0.35, 0.7), chest, 0.13, 0.04, 0.23); tool.rotation.z = 0.5;
@@ -357,7 +389,7 @@ export function makeHuman(opts = {}) {
     const band = mesh(G('opband', () => new THREE.SphereGeometry(0.1035, 28, 6, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.4, Math.PI * 0.11)), std(0x6e4c3a, 0.6), head, 0, 0.0, 0.0); band.rotation.y = Math.PI / 2 + Math.PI; band.scale.set(0.9, 1.1, 1.0);
     // hood: open-faced shell, peaked at the brow, with a fold down the back onto the shoulders
     const hood = mesh(G('ophood', () => { const g = new THREE.SphereGeometry(0.138, 30, 18, Math.PI * 0.34 - Math.PI / 2, Math.PI * 1.32, 0, Math.PI * 0.78); return g; }), M.suit, head, 0, 0.028, 0.012); hood.scale.set(0.96, 1.1, 1.05);
-    hood.material = std(0x1d2226, 0.92); hood.material.normalMap = M.suit.normalMap; hood.material.side = THREE.DoubleSide;
+    hood.material = std(0x1d2226, 0.92); hood.material.normalMap = fabricNormal(); hood.material.side = THREE.DoubleSide;
     const rim = mesh(G('ophoodrim', () => new THREE.TorusGeometry(0.12, 0.009, 8, 30, Math.PI * 1.1)), hood.material, head, 0, 0.012, -0.088); rim.rotation.z = -Math.PI * 0.05; rim.scale.set(0.9, 1.12, 0.5);
     const drape = mesh(lathe('opdrape', [[0.05, 0.0], [0.11, -0.03], [0.15, -0.09], [0.17, -0.15], [0.16, -0.17]], 22), hood.material, head, 0, -0.06, 0.035); drape.scale.set(1.05, 1, 0.85);
     for (const k of [0, 1, 2]) { const fold = mesh(G('opfold', () => new THREE.TorusGeometry(0.135, 0.006, 5, 22, Math.PI * 0.7)), hood.material, head, 0, 0.09 - k * 0.055, 0.03 + k * 0.012); fold.rotation.set(Math.PI / 2 - 0.25, 0, Math.PI * 0.15); fold.scale.set(1, 1.05 + k * 0.05, 1); }
@@ -365,7 +397,7 @@ export function makeHuman(opts = {}) {
     const maskM = std(0x23282d, 0.45, 0.25);
     const mask = mesh(G('opmask', () => { const g = new THREE.SphereGeometry(0.075, 24, 14, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.28, Math.PI * 0.5); g.rotateY(Math.PI / 2 + Math.PI); return g; }), maskM, head, 0, -0.048, -0.012); mask.scale.set(1.0, 0.95, 1.18); mask.material = maskM.clone(); mask.material.side = THREE.DoubleSide;
     const valve = mesh(lathe('opvalve', [[0, 0.0], [0.022, 0.0], [0.024, 0.008], [0.02, 0.024], [0.012, 0.03], [0, 0.03]], 18), maskM, head, 0, -0.06, -0.093); valve.rotation.x = -Math.PI / 2 - 0.2;
-    for (let k = 0; k < 4; k++) { const vent = mesh(G('opvent', () => new THREE.BoxGeometry(0.026, 0.0025, 0.004)), std(0x070809, 0.9), head, 0, -0.052 - k * 0.0055, -0.126 + k * 0.0012); vent.rotation.x = -0.2; }
+    for (let k = 0; k < 4; k++) { const vent = mesh(G('opvent', () => rbox(0.026, 0.0025, 0.004, 0.001)), std(0x070809, 0.9), head, 0, -0.052 - k * 0.0055, -0.126 + k * 0.0012); vent.rotation.x = -0.2; }
     for (const sd of [-1, 1]) {
       const can = joint(head, sd * 0.055, -0.07, -0.072); can.rotation.set(-0.35, sd * 0.75, sd * 0.25);
       mesh(lathe('opcan', [[0, -0.025], [0.026, -0.025], [0.029, -0.021], [0.029, 0.018], [0.025, 0.024], [0.012, 0.026], [0, 0.026]], 18), std(0x3a4046, 0.5, 0.4), can, 0, 0, 0).rotation.x = Math.PI / 2;
