@@ -314,9 +314,17 @@ export function makeHuman(opts = {}) {
   if (kind === 'guard') { const hs = [1.0, 1.04, 0.95, 1.02][idx % 4], ws = [1.0, 1.08, 0.94, 1.12][idx % 4]; root.scale.set(ws, hs, ws); }
   const pelvis = joint(root, 0, 0.98, 0);
   // hips
-  const hips = mesh(lathe('hips', [[0, -0.1], [0.15, -0.09], [0.19, 0], [0.18, 0.1], [0, 0.12]]), M.suit, pelvis); hips.scale.set(1, 1, 0.72);
-  const belt = mesh(lathe('belt', [[0.19, -0.03], [0.2, 0], [0.19, 0.04], [0.18, 0.04], [0.18, -0.03]]), M.gear, pelvis, 0, 0.06, 0); belt.scale.set(1, 1, 0.74);
-  for (const s of [-1, 1]) { const p = mesh(capsule(0.045, 0.06), M.vest, pelvis, s * 0.15, 0.03, -0.09); p.rotation.z = Math.PI / 2; }
+  const hips = mesh(lathe('hips2', [[0, -0.11], [0.12, -0.105], [0.162, -0.06], [0.174, 0], [0.168, 0.06], [0.16, 0.1], [0, 0.12]]), M.suit, pelvis); hips.scale.set(1, 1, 0.72);
+  // duty belt: a flat strap snug round the hips, a buckle, keepers, and squared-off pouches with flaps
+  const belt = mesh(lathe('belt2', [[0.1695, -0.024], [0.1745, -0.022], [0.176, 0], [0.1745, 0.022], [0.1695, 0.024]], 36), M.gear, pelvis, 0, 0.06, 0); belt.scale.set(1, 1, 0.74);
+  mesh(rbox(0.05, 0.04, 0.012, 0.006), std(0x4a5056, 0.35, 0.75), pelvis, 0, 0.06, -0.131);
+  for (const s of [-1, 1]) {
+    for (const a of [0.55, 1.25, 2.1]) { const kx = Math.sin(a) * 0.178 * s, kz = -Math.cos(a) * 0.178 * 0.74; const k = mesh(rbox(0.016, 0.052, 0.006, 0.003), M.gear, pelvis, kx, 0.06, kz); k.rotation.y = -s * a; } // keepers
+    const a = 0.62, px = Math.sin(a) * 0.19 * s, pz = -Math.cos(a) * 0.19 * 0.74 - 0.008;
+    const pouch = mesh(rbox(0.062, 0.072, 0.036, 0.01), M.vest, pelvis, px, 0.035, pz); pouch.rotation.y = -s * a;
+    const fl = mesh(G('beltflap', () => flapGeo(0.066, 0.016, 0.042)), M.vest, pelvis, px, 0.074, pz); fl.rotation.y = -s * a;
+  }
+  if (kind === 'guard') { const cc = mesh(rbox(0.05, 0.06, 0.03, 0.01), M.gear, pelvis, -0.12, 0.04, 0.12); cc.rotation.y = 0.6; } // cuff case at the back
   // legs
   const legs = [-1, 1].map(s => {
     const hip = joint(pelvis, s * 0.1, -0.05, 0);
