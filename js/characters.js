@@ -143,6 +143,23 @@ const earRimGeo = () => G('earrim', () => {
   const c = new THREE.CubicBezierCurve3(new THREE.Vector3(0.008, 0.026, 0), new THREE.Vector3(-0.004, 0.044, 0), new THREE.Vector3(-0.03, 0.02, 0), new THREE.Vector3(-0.008, -0.026, 0));
   return new THREE.TubeGeometry(c, 16, 0.0034, 6, false);
 });
+// High-cut helmet shell on the head: its lower edge rises over the ears and drops at the back.
+const HELM_EDGE = [[0, -0.08], [0.9, -0.06], [1.35, 0.07], [1.85, 0.07], [2.4, -0.18], [Math.PI, -0.24]];
+const helmEdge = az => { az = Math.abs(az); for (let k = 0; k < HELM_EDGE.length - 1; k++) { const [a0, t0] = HELM_EDGE[k], [a1, t1] = HELM_EDGE[k + 1]; if (az <= a1) { const u = (az - a0) / (a1 - a0); return t0 + (t1 - t0) * u * u * (3 - 2 * u); } } return HELM_EDGE[HELM_EDGE.length - 1][1]; };
+const helmGeo = () => G('helmhc', () => {
+  const r = 0.132, g = new THREE.SphereGeometry(r, 40, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r; const az = Math.atan2(x, -z), lo = helmEdge(az);
+    if (y < lo) { const c = Math.sqrt(1 - lo * lo), h = Math.hypot(x, z) || 1; x = x / h * c; z = z / h * c; y = lo; }
+    p.setXYZ(i, x * r * 0.98, 0.062 + y * r * 0.95, 0.008 + z * r * 1.08);
+  }
+  g.computeVertexNormals(); return g;
+});
+const helmRimGeo = () => G('helmrim', () => {
+  const r = 0.132, pts = [];
+  for (let k = 0; k < 64; k++) { const az = k / 64 * Math.PI * 2 - Math.PI, lo = helmEdge(az), c = Math.sqrt(1 - lo * lo); pts.push(new THREE.Vector3(Math.sin(az) * c * r * 0.98 * 1.005, 0.062 + lo * r * 0.95, 0.008 - Math.cos(az) * c * r * 1.08 * 1.005)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, 0.0045, 6, true);
+});
 // Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
 const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
   const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
@@ -258,7 +275,7 @@ export function makeHuman(opts = {}) {
   const M = kind === 'guard' ? {
     suit: std(({ ship: [0xc8621e, 0xb85a1c, 0xcf6a24, 0xbd5e20], rig: [0xa3261c, 0x962318, 0xab2b20, 0x9c2a1e] }[opts.uniform] || [0x34495c, 0x3d4b5a, 0x33445a, 0x46515e])[idx % 4], 0.9),
     vest: std(0x1e262d, 0.75), gear: std(0x2b343c, 0.6, 0.1), skin: std(new THREE.Color(skinTone).multiplyScalar(0.78).getHex(), 0.6, 0, { emissive: new THREE.Color(skinTone).multiplyScalar(0.03) }),
-    boot: std(0x121416, 0.55), glove: std(0x1a1c1f, 0.7), helmet: std(0x1a2026, 0.35, 0.2),
+    boot: std(0x121416, 0.55), glove: std(0x1a1c1f, 0.7), helmet: std(0x1f262c, 0.62, 0.08, { normalMap: fabricNormal(), normalScale: new THREE.Vector2(0.15, 0.15) }),
     refl: std(0xd8ded0, 0.4, 0, { emissive: 0x2a2d26 }), accent: new THREE.MeshBasicMaterial({ color: [0xff5533, 0x33aaff, 0xffcc22, 0x55ff88][idx % 4] }),
   } : {
     suit: std(0x0e1114, 0.95), vest: std(0x15191d, 0.8), gear: std(0x22272c, 0.5, 0.3), skin: std(0x0e1114, 0.95),
@@ -389,13 +406,25 @@ export function makeHuman(opts = {}) {
     if (false) { const stub = mesh(G('stubble', () => new THREE.SphereGeometry(0.1165, 24, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.55, Math.PI * 0.3)), std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.9, 0, { transparent: true, opacity: 0.45 }), head, 0, 0.0, 0.0); stub.rotation.y = Math.PI / 2 + Math.PI; stub.scale.set(0.87, 1.13, 1.03); }
     if (idx % 4 === 2) { // ball cap with a peak
       const crown = mesh(G('crown', () => new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), M.suit, head, 0, 0.045, 0.005); crown.scale.set(1, 0.85, 1.06);
+      mesh(sphere(0.0085, 10, 6), M.suit, head, 0, 0.045 + 0.128 * 0.85, 0.005).scale.y = 0.6; // crown button
+      const adj = mesh(G('capstrap', () => new THREE.TorusGeometry(0.03, 0.004, 5, 12, Math.PI)), M.gear, head, 0, 0.06, 0.128); adj.rotation.z = Math.PI; // back adjuster opening
       const peak = mesh(G('peak', () => new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), M.suit, head, 0, 0.05, -0.1); peak.rotation.x = 0.12; peak.scale.set(1, 1, 0.75);
     } else {
-      const helm = mesh(G('helm', () => new THREE.SphereGeometry(0.132, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.52)), M.helmet, head, 0, 0.062, 0.008); helm.scale.set(0.98, 0.95, 1.08);
-      const brim = mesh(lathe('brim', [[0.125, -0.007], [0.142, 0], [0.125, 0.007]], 28), M.helmet, head, 0, 0.066, 0.0); brim.scale.set(0.98, 1, 1.12);
+      // high-cut ballistic helmet: the shell rides up over the ears and drops at the nape, a rubber edge
+      // trim follows the cut, accessory rails on both sides, a front mount, a rail light and a back patch
+      mesh(helmGeo(), M.helmet, head, 0, 0, 0);
+      mesh(helmRimGeo(), M.gear, head, 0, 0, 0);
+      const hp = (az, ny) => { const r = 0.132, c = Math.sqrt(1 - ny * ny); return [Math.sin(az) * c * r * 0.98, 0.062 + ny * r * 0.95, 0.008 - Math.cos(az) * c * r * 1.08]; };
+      for (const sd of [-1, 1]) {
+        const [rx, ry, rz] = hp(sd * Math.PI / 2, 0.5); const rail = mesh(capsule(0.0055, 0.07, 6), M.gear, head, rx + sd * 0.004, ry, rz); rail.rotation.x = Math.PI / 2; rail.scale.set(0.8, 1, 1.4); rail.rotation.z = sd * 0.5;
+        for (const dz of [-0.03, 0, 0.03]) mesh(sphere(0.0035, 6, 4), M.helmet, head, rx + sd * 0.008, ry, rz + dz);
+      }
+      { const [fx, fy, fz] = hp(0, 0.3); const shroud = mesh(rbox(0.042, 0.03, 0.01, 0.004), M.gear, head, fx, fy, fz - 0.004); shroud.rotation.x = -0.42; }
+      { const [lx, ly, lz] = hp(Math.PI / 2 * 0.86, 0.48); const lt = mesh(G('hlight', () => new THREE.CylinderGeometry(0.011, 0.012, 0.045, 12)), M.gear, head, lx + 0.012, ly, lz); lt.rotation.x = Math.PI / 2;
+        const ln = mesh(G('hlens', () => new THREE.CircleGeometry(0.0085, 12)), new THREE.MeshBasicMaterial({ color: 0xdfe6c8 }), head, lx + 0.012, ly, lz - 0.0232); ln.rotation.y = Math.PI; }
+      { const [bx, by, bz] = hp(Math.PI, 0.32); const patch = mesh(rbox(0.065, 0.04, 0.004, 0.006), std(0x2a3036, 0.95), head, bx, by, bz + 0.002); patch.rotation.x = 0.33; patch.rotation.y = Math.PI; }
       const strap = mesh(G('chinstrap', () => new THREE.TorusGeometry(0.105, 0.004, 5, 28, Math.PI)), M.gear, head, 0, 0.02, 0.0); strap.rotation.y = Math.PI / 2; strap.rotation.z = Math.PI; strap.scale.set(1.05, 0.95, 0.9);
     }
-    const lamp = mesh(capsule(0.016, 0.02), M.gear, head, 0, 0.13, -0.128); lamp.rotation.x = Math.PI / 2;
   } else {
     // the intruder: a knit balaclava over a sculpted head, a draped hood, a rebreather half-mask
     // with twin filters, and a goggle rig whose lenses glow green
