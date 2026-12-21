@@ -248,6 +248,7 @@ function startGame(mode, vr = false, netOpts = null) {
   G.say('Dispatch', mode === 'operator' ? `Power fluctuations aboard ${mapDef.short}. All units, sweep every deck.` : `Intruder reported aboard ${mapDef.short}. Sweep and secure. Backup generator is spooling up.`, false);
   let tutDone = false; try { tutDone = localStorage.getItem('uc-tut') === '1'; } catch (e) { }
   tutI = mode === 'operator' && !tutDone ? 0 : -1;
+  precompileFloors();
   if (vr) enterVR(); else if (!isTouch) lockPointer();
   hint(mode === 'operator'
     ? (isTouch ? 'Tap TABLET to cut power, seal doors and fake footsteps. Sneak behind guards and tap ACT.' : 'TAB opens the grid tablet. Sneak behind a guard and press E. Q drops a shock trap, N night vision.')
@@ -630,7 +631,7 @@ function drawVrHud() {
 
 // ---------- per-frame player control ----------
 let moveSm = { x: 0, z: 0 }, slide = null;
-let currentPrompt = '', holdT = 0, holdKind = null, crouchToggle = false, vault = null, vaultPush = 0, lean = 0, currentVaultHint = false;
+let currentPrompt = '', stairPush = 0, stairRelease = false, holdT = 0, holdKind = null, crouchToggle = false, vault = null, vaultPush = 0, lean = 0, currentVaultHint = false;
 const fwd = new THREE.Vector3();
 // condensation on the lens after walking through steam: beads that slowly evaporate
 const lensCv = document.createElement('canvas'); lensCv.id = 'lens'; lensCv.width = 480; lensCv.height = 270; Object.assign(lensCv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', opacity: '0', zIndex: '1' }); document.body.appendChild(lensCv);
@@ -663,6 +664,7 @@ function controlPlayer(dt, pad, vri) {
   const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw);
   // world move vector (yaw 0 faces -z)
   let wx = mx * cy + my * sy, wz = -mx * sy + my * cy;
+  const rawWx = wx, rawWz = wz; // unsmoothed, for stairs and ladders
   // ease into and out of motion (VR stays instant for comfort)
   if (!inVR) { const k = Math.min(1, dt * (Math.hypot(wx, wz) > Math.hypot(moveSm.x, moveSm.z) ? 9 : 13)); moveSm.x += (wx - moveSm.x) * k; moveSm.z += (wz - moveSm.z) * k; wx = moveSm.x; wz = moveSm.z; }
   // crouch while sprinting: slide
@@ -719,10 +721,28 @@ function controlPlayer(dt, pad, vri) {
   // context actions
   currentPrompt = currentVaultHint && !vault ? `${isTouch ? 'Push forward' : 'Space'}: vault over` : ''; currentVaultHint = false;
   const here = G.cellOf(p);
+  if (Math.hypot(rawWx, rawWz) < 0.3) stairRelease = false;
   const onStairs = (here === 'S' || here === 'E' || (here === 'L' && op)) && !p.transit;
   if (onStairs) {
     const canUp = p.f < FLOORS - 1, canDown = p.f > 0;
-    currentPrompt = here === 'E' && elevator.locked ? 'Elevator locked out' : `${here === 'S' ? 'Stairs' : here === 'L' ? 'Ladder' : 'Elevator'}: ${canUp ? (isTouch ? '▲ up' : inVR ? 'stick up' : 'E up') : ''} ${canDown ? (isTouch ? '▼ down' : inVR ? 'stick down' : 'R down') : ''}`;
+    // walk into the stairs or the ladder to climb; look down (or push toward the stairwell opening) to go down
+    let climbDir = 0;
+    if (here === 'S' || here === 'L') {
+      const cx = toCell(p.x), cz = toCell(p.z); let ux = 0, uz = -1;
+      if (here === 'L') { const L = ladders.find(l => l.x === cx && l.y === cz); if (L) { ux = L.wx; uz = L.wy; } }
+      else for (const [ax, az] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) if (cell(p.f, cx + ax, cz + az) === '#') { ux = ax; uz = az; break; }
+      const ml = Math.hypot(rawWx, rawWz);
+      if (ml > 0.45) {
+        const nx = rawWx / ml, nz = rawWz / ml, into = nx * ux + nz * uz, side = here === 'S' ? nx * uz - nz * ux : 0; // side > 0: toward the stairwell opening
+        if (into > 0.6) climbDir = (look.pitch < -0.35 || !canUp) ? -1 : 1;
+        else if (side > 0.7 && canDown) climbDir = -1;
+      }
+      if (ml < 0.3) stairRelease = false; // after a climb, let go of the stick before the next one
+      if (!stairRelease && climbDir && ((climbDir > 0 && canUp) || (climbDir < 0 && canDown))) { stairPush += dt; } else stairPush = 0;
+      if (stairPush > 0.28) { stairPush = 0; if (G.useStairs(p, climbDir) === true) stairRelease = true; }
+    } else { stairPush = 0; stairRelease = false; }
+    const walkTx = here === 'E' ? null : (canUp && canDown ? 'push in to go up, look down to go down' : canUp ? 'push in to go up' : 'push in to go down');
+    currentPrompt = here === 'E' && elevator.locked ? 'Elevator locked out' : walkTx ? `${here === 'S' ? 'Stairs' : 'Ladder'}: ${walkTx}` : `Elevator: ${canUp ? (isTouch ? '▲ up' : inVR ? 'stick up' : 'E up') : ''} ${canDown ? (isTouch ? '▼ down' : inVR ? 'stick down' : 'R down') : ''}`;
     $('btnUp').hidden = !canUp; $('btnDown').hidden = !canDown;
     if (edge.up || (edge.act && canUp)) { const r = G.useStairs(p, 1); if (r === 'locked') hint('The Operator locked the elevator. Use the stairs.', 2); edge.act = false; }
     else if ((edge.down) && canDown) { const r = G.useStairs(p, -1); if (r === 'locked') hint('The elevator is locked out.', 2); }
@@ -1110,6 +1130,19 @@ async function joinOnline() {
   try { await net.open('client', code); $('netStart').hidden = true; $('netStatus').textContent = `Joining room ${code}…`; }
   catch (e) { $('netStatus').textContent = 'Could not join: ' + (e.message || e.code || 'unavailable'); }
 }
+
+// get every floor's shaders ready at the start, so the first trip up the stairs doesn't stall on a phone
+function precompileFloors() {
+  if (!world || !world.floors) return;
+  try {
+    const vis = world.floors.map(F => F.visible); world.floors.forEach(F => { F.visible = true; (F.userData.extra || []).forEach(m => m.visible = true); });
+    renderer.compile(scene, camera);
+    world.floors.forEach((F, i) => { F.visible = vis[i]; (F.userData.extra || []).forEach(m => m.visible = vis[i]); });
+  } catch (e) { }
+}
+// if the phone's graphics driver drops the 3D view, say so and bring it back rather than sit on a frozen frame
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (G && !G.over && !paused) try { setPause(true); } catch (er) { } hint('The graphics reset. Hold on a moment…', 6); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { try { precompileFloors(); } catch (e) { } hint('Back in. Resume when ready.', 3); });
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
