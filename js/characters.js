@@ -187,6 +187,9 @@ const capSeams = () => { // seam ridges between the six panels, with a row of st
   }
   capSeamN = new THREE.DataTexture(d, W, Hh, THREE.RGBAFormat); capSeamN.magFilter = THREE.LinearFilter; capSeamN.needsUpdate = true; return capSeamN;
 };
+// Matte moulded armour for the intruder's shins and forearms: a shade lighter than the suit so the shapes read in the dark.
+const _opArm = new WeakMap();
+const opArmorM = (M) => { if (!_opArm.has(M)) { const m = new THREE.MeshStandardMaterial({ color: 0x1e2328, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }); _opArm.set(M, m); } return _opArm.get(M); };
 // Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
 const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
   const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
@@ -348,6 +351,10 @@ export function makeHuman(opts = {}) {
     }
     mesh(limb('calf', [[0, 0.068], [0.25, 0.074], [0.6, 0.058], [0.95, 0.047], [1, 0.047]], 0.42, 1, 1.05), M.suit, knee, 0, 0.0, 0);
     mesh(G('cuff', () => new THREE.TorusGeometry(0.05, 0.012, 6, 16)), M.suit, knee, 0, -0.36, 0).rotation.x = Math.PI / 2;
+    if (kind !== 'guard') { // moulded shin guard over the front of the calf, held by two straps
+      const sgd = mesh(G('opshin', () => new THREE.CylinderGeometry(0.081, 0.063, 0.24, 14, 4, true, Math.PI - 0.85, 1.7)), opArmorM(M), knee, 0, -0.2, 0); sgd.scale.z = 1.05;
+      for (const y of [-0.12, -0.28]) { const st = mesh(G('opshinstrap' + y, () => new THREE.TorusGeometry(y > -0.2 ? 0.071 : 0.058, 0.005, 4, 18)), M.gear, knee, 0, y, 0); st.rotation.x = Math.PI / 2; st.scale.y = 1.05; }
+    }
     const ankle = joint(knee, 0, -0.43, 0);
     // boot: shaft, rounded toe box, heel, a thick lugged sole and laces up the front
     mesh(limb('bootshaft', [[0, 0.056], [0.5, 0.058], [1, 0.062]], 0.12, 1, 1.05), M.boot, ankle, 0, 0.07, 0);
@@ -535,6 +542,10 @@ export function makeHuman(opts = {}) {
     mesh(limb('upperarm', [[0, 0.064], [0.3, 0.062], [0.6, 0.056], [0.92, 0.048], [1, 0.047]], 0.3), M.suit, shoulder, 0, 0, 0);
     const elbow = joint(shoulder, 0, -0.3, 0);
     mesh(limb('forearm', [[0, 0.047], [0.25, 0.052], [0.75, 0.04], [1, 0.035]], 0.27), M.suit, elbow, 0, 0, 0);
+    if (kind !== 'guard') { // forearm guard on the outside of each arm, and an elbow cap
+      mesh(G('opfore' + s, () => new THREE.CylinderGeometry(0.059, 0.048, 0.15, 12, 3, true, (s > 0 ? Math.PI / 2 : Math.PI * 1.5) - 0.8, 1.6)), opArmorM(M), elbow, 0, -0.125, 0);
+      const ec = mesh(G('opelbow', () => new THREE.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)), opArmorM(M), elbow, 0, 0.0, 0.012); ec.rotation.x = Math.PI / 2; ec.scale.set(1, 1, 0.8);
+    }
     mesh(G('sleevecuff', () => new THREE.TorusGeometry(0.036, 0.009, 6, 14)), M.suit, elbow, 0, -0.25, 0).rotation.x = Math.PI / 2;
     const wrist = joint(elbow, 0, -0.27, 0);
     // hand: a padded palm and four fingers of three segments each, plus an opposable thumb, all jointed
