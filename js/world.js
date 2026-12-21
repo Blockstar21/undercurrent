@@ -746,20 +746,42 @@ export function buildWorld(scene, quality) {
   const rainMat = new THREE.MeshBasicMaterial({ map: rainTex, transparent: true, depthWrite: false, opacity: 0.3, blending: THREE.AdditiveBlending });
   const rainMat2 = new THREE.MeshBasicMaterial({ map: rainTex2, transparent: true, depthWrite: false, opacity: 0.2, blending: THREE.AdditiveBlending });
   const addRain = (f, x, y, wdt, hgt, circle) => { for (const [mt, dz] of [[rainMat, 0.02], [rainMat2, 0.025]]) { const r = new THREE.Mesh(circle ? new THREE.CircleGeometry(0.42, 20) : new THREE.PlaneGeometry(wdt, hgt), mt); r.position.set(x, y, C + dz); r.renderOrder = 3; scene.add(r); floors[f].userData.extra = (floors[f].userData.extra || []).concat(r); } };
-  const frameMat = new THREE.MeshLambertMaterial({ color: 0x2c343b });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x3d474f, roughness: 0.45, metalness: 0.55 });
+  // window joinery: a moulded surround with the pane recessed in it, a centre mullion and transom, a sloped sill
+  // with a drip lip, and bolt heads round the frame. Portholes get a bolted flange. Shared geometry, merged per window.
+  const WW = C * 0.86, WH = 1.5;
+  const surround = (() => { const o = roundRect(WW + 0.2, WH + 0.2, 0.08); o.holes.push(roundRect(WW, WH, 0.05)); const g = new THREE.ExtrudeGeometry(o, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelSegments: 3, curveSegments: 6 }); return g; })();
+  const barGeo = (len) => { const g = new THREE.CapsuleGeometry(0.03, len - 0.06, 3, 8); g.scale(1, 1, 0.7); return g; };
+  const mullGeo = barGeo(WH), tranGeo = barGeo(WW); tranGeo.rotateZ(Math.PI / 2);
+  const sillGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 0.05); sh.quadraticCurveTo(0.005, 0.07, 0.03, 0.068); sh.lineTo(0.2, 0.035); sh.quadraticCurveTo(0.225, 0.03, 0.225, 0.005); sh.lineTo(0.225, -0.03); sh.quadraticCurveTo(0.215, -0.04, 0.2, -0.03); sh.lineTo(0.195, 0); sh.lineTo(0, 0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: WW + 0.3, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1, curveSegments: 4 }); g.translate(0, 0, -(WW + 0.3) / 2); g.rotateY(-Math.PI / 2); return g; })();
+  const boltGeo = new THREE.SphereGeometry(0.016, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2); boltGeo.rotateX(Math.PI / 2);
+  const flangeGeo = new THREE.TorusGeometry(0.585, 0.065, 6, 32);
+  const glassSheen = new THREE.MeshBasicMaterial({ color: 0x9fb8d0, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
   for (const f of mapDef.windows) for (let x = 2; x < W - 2; x += mapDef.porthole ? 2 : 3) {
     if (grid[f][0][x] !== '#' || grid[f][1][x] === '#' || grid[f][1][x] === 'v') continue;
     if (mapDef.porthole) {
       const w = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), winMat); w.position.set((x + 0.5) * C, f * FH + 1.8, C + 0.01); scene.add(w);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.07, 8, 24), frameMat); ring.position.copy(w.position); ring.position.z += 0.03; scene.add(ring);
+      const ring = new THREE.Group(); ring.position.copy(w.position); ring.position.z += 0.03; scene.add(ring);
+      ring.add(new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.07, 8, 24), frameMat));
+      const fl = new THREE.Mesh(flangeGeo, frameMat); fl.scale.z = 0.3; fl.position.z = -0.025; ring.add(fl);
+      for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2, b = new THREE.Mesh(boltGeo, M.metal); b.position.set(Math.cos(a) * 0.59, Math.sin(a) * 0.59, -0.01); ring.add(b); }
+      mergeStatic(ring);
       floors[f].userData.extra = (floors[f].userData.extra || []).concat(w, ring); addRain(f, w.position.x, w.position.y, 0, 0, true);
       continue;
     }
     const w = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.86, 1.5), winMat);
     w.position.set((x + 0.5) * C, f * FH + 1.9, C + 0.01); scene.add(w);
-    const fr = new THREE.Mesh(rbGeo(0.08, 1.5, 0.08, 0.012), frameMat); fr.position.set((x + 0.5) * C, f * FH + 1.9, C + 0.04); scene.add(fr);
-    const sill = new THREE.Mesh(rbGeo(C * 0.9, 0.1, 0.18, 0.012), frameMat); sill.position.set((x + 0.5) * C, f * FH + 1.12, C + 0.06); scene.add(sill);
-    floors[f].userData.extra = (floors[f].userData.extra || []).concat(w, fr, sill); addRain(f, w.position.x, w.position.y, C * 0.86, 1.5, false);
+    const fr = new THREE.Group(); fr.position.set((x + 0.5) * C, f * FH + 1.9, C); scene.add(fr);
+    const sr = new THREE.Mesh(surround, frameMat); sr.position.z = 0.005; fr.add(sr);
+    const mu = new THREE.Mesh(mullGeo, frameMat); mu.position.z = 0.035; fr.add(mu);
+    const tr = new THREE.Mesh(tranGeo, frameMat); tr.position.set(0, 0.18, 0.035); fr.add(tr);
+    const sl = new THREE.Mesh(sillGeo, frameMat); sl.position.set(0, -WH / 2 - 0.1, 0); fr.add(sl);
+    for (const bx of [-1, 1]) for (const by of [-1, -0.33, 0.33, 1]) { const b = new THREE.Mesh(boltGeo, M.metal); b.position.set(bx * (WW / 2 + 0.07), by * (WH / 2 + 0.02), 0.09); fr.add(b); }
+    for (const bx of [-0.66, 0, 0.66]) { const b = new THREE.Mesh(boltGeo, M.metal); b.position.set(bx * WW / 2, WH / 2 + 0.07, 0.09); fr.add(b); }
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(WW, WH), glassSheen); sheen.position.z = 0.015; sheen.renderOrder = 4; fr.add(sheen);
+    fr.traverse(o => { if (o.isMesh && o !== sheen) o.castShadow = false; }); mergeStatic(fr);
+    floors[f].userData.extra = (floors[f].userData.extra || []).concat(w, fr); addRain(f, w.position.x, w.position.y, C * 0.86, 1.5, false);
   }
 
   // standing water: glossy, ripple-normal puddles that catch every light and flashlight
