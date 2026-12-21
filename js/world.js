@@ -150,7 +150,7 @@ export function buildWorld(scene, quality) {
     wall: S({ map: mapDef.porthole ? tex.panel : tex.concrete, normalMap: mapDef.porthole ? tex.nPanel : tex.nConcrete, normalScale: ns, color: mapDef.style.wall, roughness: mapDef.porthole ? 0.6 : 0.92, metalness: mapDef.porthole ? 0.25 : 0 }),
     wallLow: S({ map: tex.panel, normalMap: tex.nPanel, normalScale: ns, color: mapDef.style.band, roughness: 0.6, metalness: 0.2 }),
     floor: S({ map: tex.floor, normalMap: tex.nFloor, normalScale: new THREE.Vector2(0.7, 0.7), roughnessMap: tex.rFloor, color: mapDef.style.floor, roughness: 0.8, metalness: 0.35 }),
-    ceil: S({ map: tex.ceiling, color: mapDef.style.ceil, roughness: 0.95 }),
+    ceil: S({ map: tex.ceiling, color: mapDef.style.ceil, roughness: 0.78, metalness: 0.3, normalMap: tex.nCorr, normalScale: new THREE.Vector2(0.85, 0.85) }), // corrugated steel deck overhead
     hazard: S({ map: tex.hazard, roughness: 0.6, metalness: 0.2 }),
     crate: S({ map: tex.crate, roughness: 0.8 }),
     metal: S({ color: 0x6b757e, roughness: 0.4, metalness: 0.6 }),
