@@ -514,7 +514,19 @@ export function makeHuman(opts = {}) {
     mesh(G('sleevecuff', () => new THREE.TorusGeometry(0.036, 0.009, 6, 14)), M.suit, elbow, 0, -0.25, 0).rotation.x = Math.PI / 2;
     const wrist = joint(elbow, 0, -0.27, 0);
     // hand: a padded palm and four fingers of three segments each, plus an opposable thumb, all jointed
-    const palm = mesh(G('palm', () => { const g = new THREE.ExtrudeGeometry(roundRectShape(0.074, 0.085, 0.022), { depth: 0.024, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 3 }); g.translate(0, 0, -0.012); return g; }), M.glove, wrist, 0, -0.05, 0);
+    // palm sculpted from a sphere: narrow at the wrist and widening to the knuckles, a flat back, a padded
+    // palm side (toward -z, where the fingers curl) with a thumb mound and a knuckle ridge on the back, and a wrist strap with a tab
+    const palm = mesh(G('palm' + s, () => { const g = new THREE.SphereGeometry(1, 22, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        { const r0 = Math.hypot(x, z), r1 = Math.pow(Math.max(0, 1 - Math.abs(y) ** 4), 0.25); if (r0 > 1e-5) { x *= r1 / r0; z *= r1 / r0; } } // squared-off ends: broad at the knuckles
+        const w = 0.034 * (0.8 + 0.2 * (1 - (y + 1) / 2)), back = z > 0;
+        let zz = z * (back ? 0.011 : 0.016) * (1 - 0.25 * Math.abs(x) ** 3);
+        if (!back) zz -= 0.006 * Math.exp(-(((x * s + 0.55) / 0.35) ** 2) - (((y - 0.05) / 0.5) ** 2)) * -z; // thumb mound
+        if (back) zz += 0.0025 * Math.exp(-(((y + 0.85) / 0.15) ** 2)) * z;                                       // knuckle ridge
+        p.setXYZ(i, x * w, y * 0.047, zz); }
+      g.computeVertexNormals(); return g; }), M.glove, wrist, 0, -0.05, 0);
+    { const strap = mesh(G('gstrap', () => new THREE.TorusGeometry(0.0425, 0.004, 5, 20)), M.gear, wrist, 0, -0.012, 0); strap.rotation.x = Math.PI / 2;
+      mesh(rbox(0.018, 0.012, 0.004, 0.003), M.gear, wrist, s * 0.033, -0.012, 0.03).rotation.y = s * 0.8; } // velcro tab
     mesh(G('gcuff', () => new THREE.CylinderGeometry(0.036, 0.04, 0.035, 14)), M.glove, wrist, 0, -0.005, 0);
     const fingers = [];
     const flen = [0.036, 0.042, 0.039, 0.03];
