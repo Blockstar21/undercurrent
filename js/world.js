@@ -678,10 +678,26 @@ export function buildWorld(scene, quality) {
   breakers.forEach((b, z) => {
     const px = (b.x + 0.5 + (b.wx - b.x) * 0.45) * C, pz = (b.y + 0.5 + (b.wy - b.y) * 0.45) * C;
     const g = new THREE.Group(); g.position.set(px, b.f * FH, pz);
-    const p = new THREE.Mesh(rbGeo(b.wx !== b.x ? 0.2 : 1.1, 1.4, b.wy !== b.y ? 0.2 : 1.1, 0.012), M.metal); p.position.y = 1.4;
-    const lamp = new THREE.Mesh(rbGeo(b.wx !== b.x ? 0.24 : 0.3, 0.2, b.wy !== b.y ? 0.24 : 0.3, 0.012), new THREE.MeshBasicMaterial({ color: 0x33ff66 })); lamp.position.y = 2.2;
-    const lever = new THREE.Mesh(rbGeo(b.wx !== b.x ? 0.3 : 0.12, 0.5, b.wy !== b.y ? 0.3 : 0.12, 0.012), M.hazard); lever.position.y = 1.4;
-    g.add(p, lamp, lever); scene.add(g); breakerLamps[z] = lamp; g.userData.floor = b.f;
+    // electrical cabinet on the wall: body, a door with hinges, a hazard label and vent slots, a rotary isolator
+    // on the side, a status beacon on top and a conduit running up to the ceiling. Local +z faces into the room.
+    const cab = new THREE.Group(); cab.rotation.y = Math.atan2(b.x - b.wx, b.y - b.wy); g.add(cab);
+    const cabM = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.45, metalness: 0.55 });
+    const p = new THREE.Mesh(rbGeo(1.0, 1.3, 0.22, 0.035, 2), cabM); p.position.y = 1.4; cab.add(p);
+    const door = new THREE.Mesh(rbGeo(0.9, 1.18, 0.03, 0.02), cabM); door.position.set(0, 1.4, 0.115); cab.add(door);
+    for (const y of [1.0, 1.8]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 8), M.dark); h.position.set(-0.46, y, 0.12); cab.add(h); }
+    const label = new THREE.Mesh(rbGeo(0.42, 0.1, 0.006, 0.003), M.hazard); label.position.set(0, 1.86, 0.132); cab.add(label);
+    for (let k = 0; k < 5; k++) { const sl = new THREE.Mesh(rbGeo(0.5, 0.018, 0.006, 0.003), M.dark); sl.position.set(0, 0.92 + k * 0.04, 0.132); cab.add(sl); }
+    const latch = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.1, 3, 8), M.dark); latch.position.set(0.38, 1.4, 0.14); cab.add(latch);
+    const lever = new THREE.Group(); lever.position.set(0.5, 1.45, 0); cab.add(lever);
+    { const base = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.04, 16), M.dark); base.rotation.z = Math.PI / 2; base.position.x = 0.02; lever.add(base);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.06, 12), M.hazard); knob.rotation.z = Math.PI / 2; knob.position.x = 0.06; lever.add(knob);
+      const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.13, 3, 8), M.hazard); bar.position.x = 0.08; lever.add(bar); }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x33ff66 })); lamp.position.set(0, 2.07, 0.02); cab.add(lamp);
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.03, 14), M.dark); lampBase.position.set(0, 2.06, 0.02); cab.add(lampBase);
+    const cond = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, WALL_H - 2.05, 8), M.metal); cond.position.set(-0.32, 2.05 + (WALL_H - 2.05) / 2, -0.04); cab.add(cond);
+    const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.05, 10), M.dark); gland.position.set(-0.32, 2.07, -0.04); cab.add(gland);
+    cab.traverse(o => { if (o.isMesh && o !== lamp) o.castShadow = !!quality.shadows; }); mergeStatic(cab, [lamp]);
+    scene.add(g); breakerLamps[z] = lamp; g.userData.floor = b.f;
     floors[b.f].userData.extra = (floors[b.f].userData.extra || []).concat(g);
   });
 
