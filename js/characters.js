@@ -367,14 +367,14 @@ export function makeHuman(opts = {}) {
     for (const sd of [-1, 1]) { // front and back panels of the vest, rounded and padded
       // plate-carrier panel: cut away at the arms with a scooped neck and shoulder straps, curved round the torso
       const pl = mesh(G('vestpanel' + sd, () => {
-        const sh = new THREE.Shape(); sh.moveTo(-0.19, -0.18); sh.quadraticCurveTo(0, -0.192, 0.19, -0.18); sh.lineTo(0.2, 0.02); sh.quadraticCurveTo(0.2, 0.13, 0.13, 0.15);
-        sh.lineTo(0.12, 0.18); sh.lineTo(0.065, 0.18); sh.quadraticCurveTo(0, sd < 0 ? 0.08 : 0.15, -0.065, 0.18); sh.lineTo(-0.12, 0.18); sh.lineTo(-0.13, 0.15); sh.quadraticCurveTo(-0.2, 0.13, -0.2, 0.02); sh.lineTo(-0.19, -0.18);
-        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.013, bevelSize: 0.012, bevelSegments: 3, curveSegments: 8 });
+        const sh = new THREE.Shape(); sh.moveTo(-0.19, -0.18); sh.lineTo(0.19, -0.18); sh.lineTo(0.2, 0.02); sh.quadraticCurveTo(0.2, 0.13, 0.13, 0.15);
+        sh.lineTo(0.12, 0.18); sh.lineTo(0.065, 0.18); sh.quadraticCurveTo(0, sd < 0 ? 0.08 : 0.15, -0.065, 0.18); sh.lineTo(-0.12, 0.18); sh.lineTo(-0.13, 0.15); sh.quadraticCurveTo(-0.2, 0.13, -0.2, 0.02);
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.004, bevelSegments: 2, curveSegments: 8 });
         const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) - sd * 1.1 * x * x); } g.computeVertexNormals(); return g;
       }), M.vest, chest, 0, 0.03, sd * 0.118 - (sd < 0 ? 0.035 : 0));
-      if (sd < 0) pl.position.z -= 0.012;
-      for (const y of [-0.06, 0.06]) { const b = mesh(G('reflband' + sd, () => { const g = rbox(0.38, 0.028, 0.006, 0.003).clone(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) - sd * 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
-      if (sd < 0) for (let k = 0; k < 3; k++) mesh(G('molle', () => { const g = rbox(0.3, 0.012, 0.005, 0.0025).clone(); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.gear, chest, 0, -0.005 - k * 0.022, -0.196); // webbing rows
+      if (sd < 0) pl.position.z -= 0.024; else pl.position.z += 0.008; // clear of the chest and back
+      for (const y of [-0.06, 0.06]) { const b = mesh(G('reflband' + sd, () => { const g = new THREE.CylinderGeometry(0.003, 0.003, 0.38, 6, 24); g.rotateZ(Math.PI / 2); g.scale(1, 4.6, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) - sd * 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.refl, chest, 0, y, sd * (0.118 + 0.022) + (sd < 0 ? -0.06 : 0.0)); }
+      if (sd < 0) for (let k = 0; k < 3; k++) mesh(G('molle', () => { const g = new THREE.CylinderGeometry(0.0025, 0.0025, 0.3, 6, 20); g.rotateZ(Math.PI / 2); g.scale(1, 2.4, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + 1.1 * x * x); } g.computeVertexNormals(); return g; }), M.gear, chest, 0, -0.005 - k * 0.022, -0.196); // webbing rows
     }
     const vestSide = M.vest.clone(); vestSide.side = THREE.DoubleSide;
     for (const sd of [-1, 1]) { // cummerbund wrapping each side, joining the panels, with an adjuster strap
@@ -384,14 +384,23 @@ export function makeHuman(opts = {}) {
       const pad = mesh(G('vestshpad', () => { const g = new THREE.CapsuleGeometry(0.03, 0.06, 4, 10); g.rotateX(Math.PI / 2); g.scale(1.3, 0.45, 1); return g; }), M.vest, chest, sd * 0.125, 0.255, 0.0);
     }
     for (const x of [-0.12, 0, 0.12]) { const p = mesh(G('pouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.085, 0.1, 0.015), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 })), M.gear, chest, x, -0.085, -0.215); mesh(G('pouchflap', () => flapGeo(0.09, 0.03, 0.05)), M.vest, chest, x, -0.03, -0.198); }
-    const radio = mesh(capsule(0.03, 0.08), M.gear, chest, -0.15, 0.13, -0.19); mesh(G('ant', () => new THREE.CylinderGeometry(0.006, 0.006, 0.16, 5)), M.gear, radio, 0, 0.13, 0);
+    { // handheld radio riding in an open-top pouch on the left chest: rounded body, speaker grille, PTT, knobs, stubby antenna
+      const rg = joint(chest, -0.14, 0.12, -0.205); rg.rotation.y = 0.35;
+      const rM = std(0x1c2024, 0.5, 0.2);
+      mesh(rbox(0.05, 0.1, 0.03, 0.009), rM, rg, 0, 0, 0);
+      for (let k = 0; k < 4; k++) mesh(rbox(0.03, 0.0035, 0.002, 0.0012), std(0x0a0b0c, 0.9), rg, 0, 0.02 - k * 0.008, -0.0155);
+      mesh(rbox(0.008, 0.026, 0.01, 0.003), M.gear, rg, -0.027, 0.01, 0); // push-to-talk
+      for (const [x, r] of [[-0.012, 0.0065], [0.012, 0.0045]]) mesh(G('rknob' + r, () => new THREE.CylinderGeometry(r, r, 0.012, 10)), M.gear, rg, x, 0.056, 0);
+      const ant = mesh(G('rant', () => new THREE.CylinderGeometry(0.0035, 0.006, 0.085, 8)), M.gear, rg, 0.012, 0.1, 0); mesh(sphere(0.0045, 6, 4), M.gear, ant, 0, 0.044, 0);
+      mesh(rbox(0.058, 0.055, 0.036, 0.01), M.vest, rg, 0, -0.03, 0.002); // pouch
+    }
     mesh(G('vestled', () => rbox(0.03, 0.012, 0.01, 0.004)), M.accent, chest, 0.14, 0.17, -0.205);
     const packM = std(0x2e3b2e, 0.85); packM.normalMap = M.vest.normalMap; packM.normalScale = new THREE.Vector2(0.8, 0.8);
     mesh(G('gpack', () => new THREE.ExtrudeGeometry(roundRectShape(0.24, 0.3, 0.07), { depth: 0.045, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 4, curveSegments: 8 })), packM, chest, 0, 0.02, 0.19);
     for (let k = 0; k < 4; k++) mesh(G('gweb', () => rbox(0.22, 0.013, 0.006, 0.003)), std(0x26321f, 0.9), chest, 0, 0.1 - k * 0.042, 0.283);
     const handle = mesh(G('ghandle', () => new THREE.TorusGeometry(0.035, 0.007, 5, 12, Math.PI)), M.gear, chest, 0, 0.17, 0.23);
     const pant = mesh(G('gpant', () => new THREE.CylinderGeometry(0.004, 0.007, 0.22, 6)), M.gear, chest, 0.1, 0.24, 0.22); pant.rotation.z = -0.12;
-    const tape = mesh(G('tape', () => new THREE.PlaneGeometry(0.1, 0.025)), std(0xe8e4d8, 0.8), chest, 0.07, 0.13, -0.207); tape.rotation.y = Math.PI;
+    const tape = mesh(G('tape', () => new THREE.PlaneGeometry(0.1, 0.025)), std(0xe8e4d8, 0.8), chest, 0.085, 0.0, -0.2); tape.rotation.y = Math.PI + 0.18;
   } else {
     // low-profile chest rig: a contoured plate, cross straps, slim pouches, a tool sheath and a cable pack
     const plate = mesh(G('opplate', () => new THREE.ExtrudeGeometry(roundRectShape(0.3, 0.27, 0.07), { depth: 0.025, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 6 })), M.vest, chest, 0, 0.06, -0.13 - 0.025);
