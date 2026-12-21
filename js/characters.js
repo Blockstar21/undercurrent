@@ -23,6 +23,16 @@ function segment(parent, r1, r2, len, mat) {
 }
 
 
+// Where the short haircut grows, on the head's unit sphere (front is -z): a hairline across the brow,
+// a notch round each ear with sideburns in front of it, and down to a faded nape at the back.
+const HAIR_LINE = [[0, 0.5], [0.6, 0.47], [1.05, 0.24], [1.25, -0.12], [1.42, -0.14], [1.58, 0.16], [1.95, 0.14], [2.35, -0.38], [Math.PI, -0.46]];
+const hairMask = (nx, ny, nz, variant = 0) => {
+  const az = Math.abs(Math.atan2(nx, -nz)); let t = HAIR_LINE[HAIR_LINE.length - 1][1];
+  for (let k = 0; k < HAIR_LINE.length - 1; k++) { const [a0, t0] = HAIR_LINE[k], [a1, t1] = HAIR_LINE[k + 1]; if (az >= a0 && az <= a1) { const u = (az - a0) / (a1 - a0); t = t0 + (t1 - t0) * u * u * (3 - 2 * u); break; } }
+  t += [0, 0.05, -0.02, 0.03][variant] * (az < 1 ? 1 : 0);                                    // hairlines differ a little
+  const soft = 0.035 + (az > 2.2 ? 0.05 : 0);                                                  // the nape fades out
+  const u = Math.max(0, Math.min(1, (ny - t + soft) / (soft * 2))); return u * u * (3 - 2 * u);
+};
 // A sculpted head: a dense sphere pushed into a skull with a brow ridge, eye sockets, cheekbones,
 // a nose, lips and a tapering jaw and chin. Front of the face is -z.
 const headGeo = (variant) => G('head' + variant, () => {
@@ -52,6 +62,7 @@ const headGeo = (variant) => G('head' + variant, () => {
     x += Math.sign(nx) * 0.005 * jawW * e((Math.abs(nx) - 0.7) / 0.16, (ny + 0.5) / 0.12); // angle of the jaw
     z += 0.0025 * e(nx / 0.2, (ny + 0.68) / 0.03) * front;                           // crease above the chin
     z -= 0.004 * e(nx / 0.18, (ny + 0.8) / 0.08) * front;                            // chin pad
+    { const hm = hairMask(nx, ny, nz, variant), l = Math.hypot(x, y, z), k = 1 + hm * 0.003 * [1, 0.6, 1, 1][variant] / l; x *= k; y *= k; z *= k; } // hair a few mm proud of the scalp
     p.setXYZ(i, x, y, z);
   }
   geo.computeVertexNormals(); return geo;
@@ -83,6 +94,10 @@ const faceTex = (variant, skin, hair, beard) => G('facetex' + variant + skin + '
     const jawArea = Math.max(0, Math.min(1, (-ny - 0.25) * 3)) * (1 - lip) * Math.min(1, front * 2 + Math.max(0, Math.abs(nx) - 0.5));
     const sb = beard === 'beard' ? jawArea * 0.92 * (0.75 + rnd() * 0.25) : beard === 'stubble' ? jawArea * 0.35 * (0.6 + rnd() * 0.4) : 0;
     r = lerp(r, hc.r, sb); g = lerp(g, hc.g, sb); b = lerp(b, hc.b, sb);
+    { const hm = hairMask(nx, ny, nz, variant); if (hm > 0) {                              // short hair: strands running back, scalp showing through at the edges
+      const col = Math.sin(i * 12.9898 + variant * 7.1) * 43758.5453, cv = col - Math.floor(col), strand = 0.6 + 0.55 * cv + (rnd() - 0.5) * 0.25; // a fixed shade per strand column, a little grain along it
+      const cover = hm * (0.55 + 0.45 * hm) * (0.85 + rnd() * 0.15);
+      r = lerp(r, hc.r * strand, cover); g = lerp(g, hc.g * strand, cover); b = lerp(b, hc.b * strand, cover); } }
     const k = (j * Wt + i) * 4; data[k] = Math.max(0, Math.min(255, r * 255)); data[k + 1] = Math.max(0, Math.min(255, g * 255)); data[k + 2] = Math.max(0, Math.min(255, b * 255)); data[k + 3] = 255;
   }
   const t = new THREE.DataTexture(data, Wt, Ht, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -106,6 +121,7 @@ const skinNormal = (variant) => G('skinnrm' + variant, () => {
     h -= age * 0.5 * Math.max(0, Math.sin((ny - 0.05 + ax * 0.15) * 90)) ** 6 * e((ax - 0.33) / 0.12, (ny - 0.06) / 0.035) * front; // under the eyes
     h -= 0.6 * Math.max(0, Math.sin(nx * 140)) ** 4 * e(nx / 0.25, (ny + 0.53) / 0.06) * front; // lip lines
     h -= 0.5 * e(nx / 0.06, (ny - 0.4) / 0.05) * front * age;                       // frown line between the brows
+    { const hm = hairMask(nx, ny, nz, variant); if (hm > 0) { const c = Math.sin(i * 78.233 + variant * 3.3) * 43758.5453; h += hm * ((c - Math.floor(c) - 0.5) * 0.45 + (rnd() - 0.5) * 0.12 + Math.sin(phi * 24 + th * 9) * 0.08); } } // hair strands: ridges per column, soft waves
     H[j * Wt + i] = h;
   }
   const k = 1.8;
@@ -241,7 +257,7 @@ export function makeHuman(opts = {}) {
   const skinTone = [0xc69a7a, 0x8d5f43, 0xe0b896, 0x6b4630][idx % 4];
   const M = kind === 'guard' ? {
     suit: std(({ ship: [0xc8621e, 0xb85a1c, 0xcf6a24, 0xbd5e20], rig: [0xa3261c, 0x962318, 0xab2b20, 0x9c2a1e] }[opts.uniform] || [0x34495c, 0x3d4b5a, 0x33445a, 0x46515e])[idx % 4], 0.9),
-    vest: std(0x1e262d, 0.75), gear: std(0x2b343c, 0.6, 0.1), skin: std(new THREE.Color(skinTone).multiplyScalar(0.86).getHex(), 0.58, 0, { emissive: new THREE.Color(skinTone).multiplyScalar(0.04) }),
+    vest: std(0x1e262d, 0.75), gear: std(0x2b343c, 0.6, 0.1), skin: std(new THREE.Color(skinTone).multiplyScalar(0.78).getHex(), 0.6, 0, { emissive: new THREE.Color(skinTone).multiplyScalar(0.03) }),
     boot: std(0x121416, 0.55), glove: std(0x1a1c1f, 0.7), helmet: std(0x1a2026, 0.35, 0.2),
     refl: std(0xd8ded0, 0.4, 0, { emissive: 0x2a2d26 }), accent: new THREE.MeshBasicMaterial({ color: [0xff5533, 0x33aaff, 0xffcc22, 0x55ff88][idx % 4] }),
   } : {
@@ -347,7 +363,7 @@ export function makeHuman(opts = {}) {
     const faceM = new THREE.MeshStandardMaterial({ map: faceTex(v, skinTone, hairHex, v === 3 ? 'beard' : v === 1 ? 'none' : 'stubble'), roughness: 0.52, normalMap: skinNormal(v), normalScale: new THREE.Vector2(0.3, 0.3), emissive: new THREE.Color(skinTone).multiplyScalar(0.035) });
     mesh(headGeo(v), faceM, head, 0, 0.0, 0);
     const lipM = std(new THREE.Color(skinTone).multiplyScalar(0.72).getHex(), 0.55);
-    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.6);
+    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.7).getHex(), 0.62);
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
     eyes = []; lids = [];
@@ -367,7 +383,7 @@ export function makeHuman(opts = {}) {
       mesh(sphere(0.008, 8, 6), earM, ear, 0.002, -0.006, 0.002).scale.set(0.8, 1, 0.7); // concha bowl
     }
     // hair: short back and sides under the helmet or cap
-    const hair = mesh(G('hairback', () => new THREE.SphereGeometry(0.119, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)), hairM, head, 0, 0.012, 0.012); hair.rotation.x = 0.5; hair.scale.set(0.9, 1.08, 1.0);
+    // hair is painted and sculpted into the head itself (hairMask), so no shell sticks out under the helmet
     if (v === 1) { const mus = mesh(capsule(0.008, 0.04, 6), hairM, head, 0, -0.049, -0.104); mus.rotation.z = Math.PI / 2; }
     if (v === 3) { const beard = mesh(G('beard', () => new THREE.SphereGeometry(0.1, 24, 14, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.5, Math.PI * 0.42)), hairM, head, 0, 0.0, 0.0); beard.rotation.y = Math.PI / 2 + Math.PI; beard.scale.set(0.92, 1.12, 1.0); }
     if (false) { const stub = mesh(G('stubble', () => new THREE.SphereGeometry(0.1165, 24, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.55, Math.PI * 0.3)), std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.9, 0, { transparent: true, opacity: 0.45 }), head, 0, 0.0, 0.0); stub.rotation.y = Math.PI / 2 + Math.PI; stub.scale.set(0.87, 1.13, 1.03); }
