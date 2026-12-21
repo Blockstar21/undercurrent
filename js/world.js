@@ -264,6 +264,23 @@ export function buildWorld(scene, quality) {
       corners.forEach(([px, pz], i) => { m4.makeTranslation(px, 0, pz); gLowIM.setMatrixAt(i, m4); gHighIM.setMatrixAt(i, m4); });
       gLowIM.count = gHighIM.count = corners.length; gLowIM.receiveShadow = gHighIM.receiveShadow = true;
       g.add(coveIM, cornIM, gLowIM, gHighIM);
+      // break the long flat walls into bays: half-round steel pilasters where two wall blocks meet along a face,
+      // and a rubbing rail along each face just above the kick band
+      const seams = new Map(), rails = [];
+      for (const [x, y] of walls) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (solid(x + dx, y + dy)) continue;
+        const ax = dy, ay = dx, fx = (x + 0.5 + dx * 0.5) * C, fz = (y + 0.5 + dy * 0.5) * C; rails.push([fx + dx * 0.035, fz + dy * 0.035, Math.atan2(dx, dy)]);
+        for (const sg of [-1, 1]) if (solid(x + ax * sg, y + ay * sg) && !solid(x + ax * sg + dx, y + ay * sg + dy)) { const px = fx + ax * sg * C / 2, pz = fz + ay * sg * C / 2; seams.set(px.toFixed(2) + ',' + pz.toFixed(2), [px, pz]); }
+      }
+      const pil = new THREE.CylinderGeometry(0.06, 0.06, WALL_H - 1.36, 10, 1, true); pil.translate(0, 1.13 + (WALL_H - 1.36) / 2, 0);
+      const pilIM = new THREE.InstancedMesh(pil, M.metal, Math.max(1, seams.size)); let si = 0;
+      for (const [px, pz] of seams.values()) { m4.makeTranslation(px, 0, pz); pilIM.setMatrixAt(si++, m4); }
+      pilIM.count = seams.size;
+      const railG = new THREE.CylinderGeometry(0.028, 0.028, C, 8); railG.rotateZ(Math.PI / 2);
+      const railIM = new THREE.InstancedMesh(railG, M.metal, Math.max(1, rails.length));
+      rails.forEach(([px, pz, yaw], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(px, 1.08, pz), q, one); railIM.setMatrixAt(i, m4); });
+      railIM.count = rails.length; pilIM.receiveShadow = railIM.receiveShadow = true;
+      g.add(pilIM, railIM);
     }
     { // grime on the wall faces that look into open cells
       const gr = rng(500 + f * 17), base = [], streak = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
