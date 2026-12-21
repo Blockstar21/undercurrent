@@ -151,6 +151,23 @@ export function buildWorld(scene, quality) {
   const louvre = new THREE.BoxGeometry(C * 0.8, 0.1, 0.012);
   const G2 = { lampGeo: new THREE.SphereGeometry(0.05, 10, 6) };
   M.duct = new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.42, metalness: 0.55, normalMap: tex.nCorr, normalScale: new THREE.Vector2(0.6, 0.6), side: THREE.DoubleSide });
+  // grime decals: damp stains rising from the floor and rust or water streaks running down from the ceiling
+  const grimeTex = (kind) => {
+    const w = 64, h = 128, d = new Uint8Array(w * h * 4), r = rng(kind === 'base' ? 71 : 83);
+    const cols = Array.from({ length: w }, () => r()), lumps = Array.from({ length: 12 }, () => [r() * w, r() * h, 4 + r() * 10]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = y / (h - 1), i = (y * w + x) * 4, edge = Math.min(1, Math.min(x, w - 1 - x) / 10);
+      let a;
+      if (kind === 'base') { const top = 0.35 + 0.3 * Math.sin(x * 0.21 + cols[x] * 2) * 0.5 + cols[(x + 7) % w] * 0.2; a = Math.max(0, 1 - v / top) ** 1.2 * 0.95; for (const [lx, ly, lr] of lumps) { const dd = Math.hypot(x - lx, (y - ly) * 0.6) / lr; if (dd < 1) a = Math.max(a, (1 - dd) * 0.35 * (1 - v)); } }
+      else { const streak = Math.pow(Math.max(0, Math.sin(x * 0.55 + cols[x] * 4)), 3) * (0.55 + cols[x] * 0.45), len = 0.25 + cols[(x * 3) % w] * 0.75; a = Math.min(1, streak * 1.35) * Math.max(0, 1 - (1 - v) / len) ** 0.8 + (v > 0.9 ? (v - 0.9) * 6 * 0.5 : 0); }
+      a = Math.max(0, Math.min(1, a * edge * (0.75 + 0.25 * r())));
+      d[i] = d[i + 1] = d[i + 2] = Math.round(a * 255); d[i + 3] = 255;
+    }
+    const t = new THREE.DataTexture(d, w, h); t.needsUpdate = true; t.magFilter = THREE.LinearFilter; return t;
+  };
+  const grimeBaseMat = new THREE.MeshStandardMaterial({ color: mapDef.porthole ? 0x24170d : 0x1c1813, roughness: 0.95, alphaMap: grimeTex('base'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const grimeStreakMat = new THREE.MeshStandardMaterial({ color: mapDef.porthole ? 0x4e250f : 0x26221b, roughness: 0.3, metalness: 0.1, alphaMap: grimeTex('streak'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const grimePlane = new THREE.PlaneGeometry(1, 1);
   const zoneMats = [], emerMats = [], indicatorMats = [], haloMats = [];
   const haloTex = glowTex();
   for (let z = 0; z < FLOORS * 4; z++) {
@@ -197,6 +214,22 @@ export function buildWorld(scene, quality) {
     });
     wm.castShadow = wm.receiveShadow = wb.receiveShadow = true;
     g.add(wm, wb);
+    { // grime on the wall faces that look into open cells
+      const gr = rng(500 + f * 17), base = [], streak = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      for (const [x, y] of walls) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = cell(f, x + dx, y + dy); if (!n || n === '#' || n === 'v') continue;
+        const px = (x + 0.5 + dx * 0.5) * C + dx * 0.012, pz = (y + 0.5 + dy * 0.5) * C + dy * 0.012, yaw = Math.atan2(dx, dy), along = (gr() - 0.5) * C * 0.5;
+        const ax = dy !== 0 ? along : 0, az = dx !== 0 ? along : 0;
+        if (gr() < 0.4) { const w2 = C * (0.5 + gr() * 0.5), h2 = 1.2 + gr() * 0.9; base.push([px + ax, h2 / 2, pz + az, yaw, w2, h2]); }
+        if (gr() < 0.3) { const w2 = 0.5 + gr() * 0.8, h2 = 1.4 + gr() * 1.4; streak.push([px + ax * 0.6, WALL_H - 0.04 - h2 / 2, pz + az * 0.6, yaw, w2, h2]); }
+      }
+      for (const [list, mat] of [[base, grimeBaseMat], [streak, grimeStreakMat]]) {
+        if (!list.length) continue;
+        const im = new THREE.InstancedMesh(grimePlane, mat, list.length); im.renderOrder = 1;
+        list.forEach(([x, y, z, yaw, w2, h2], i) => { q.setFromAxisAngle(up, yaw); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w2, h2, 1)); im.setMatrixAt(i, m4); });
+        im.receiveShadow = true; g.add(im);
+      }
+    }
     // vents: wall above, a rounded sheet-metal duct inside, hinged louvred grilles at the openings
     vents.forEach(([x, y]) => {
       const cx = (x + 0.5) * C, cz = (y + 0.5) * C;
