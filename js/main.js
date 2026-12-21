@@ -113,8 +113,11 @@ const hands = new THREE.Group(); camera.add(hands);
     mk(palmGeo(1), glove, 0, 0.0, -0.03, H);
     { const pad = mk(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), leather, 0, -0.004, -0.032, H); pad.scale.set(0.027, 0.0125, 0.03); }
     // knuckle armour: a moulded plate and four studs
-    const kn = mk(new THREE.ExtrudeGeometry(rrect(0.068, 0.022, 0.009), { depth: 0.006, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 2 }), armor, 0, 0.014, -0.058, H); kn.rotation.x = -Math.PI / 2 - 0.15;
-    const back = mk(new THREE.ExtrudeGeometry(rrect(0.05, 0.03, 0.01), { depth: 0.004, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 }), armor, 0, 0.013, -0.025, H); back.rotation.x = -Math.PI / 2;
+    // knuckle guard: a rounded bar across the knuckle row with a raised bump over each knuckle, and a moulded
+    // shell hugging the back of the hand (both curved, so nothing reads as a flat plate)
+    const kn = mk(cap(0.0085, 0.05, 8), armor, 0, 0.011, -0.06, H); kn.rotation.z = Math.PI / 2; kn.scale.set(0.75, 1, 1.25);
+    for (let k = 0; k < 4; k++) mk(new THREE.SphereGeometry(0.0078, 10, 8), armor, (k - 1.5) * 0.0185 * side, 0.0155, -0.061 + Math.abs(k - 1.5) * 0.003, H).scale.set(1, 0.65, 1.1);
+    const back = mk(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.32), armor, 0, 0.004, -0.028, H); back.scale.set(0.029, 0.014, 0.024);
     const fingers = [];
     for (let k = 0; k < 4; k++) {
       const len = [0.042, 0.048, 0.045, 0.035][k], r = [0.0092, 0.0096, 0.0092, 0.0082][k];
