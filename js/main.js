@@ -146,6 +146,16 @@ const hands = new THREE.Group(); camera.add(hands);
   const pad = mk(padGeo, new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.45, metalness: 0.3 }), 0.07, 0.035, -0.05, L); pad.rotation.x = -0.95;
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x9aa6a0 });
   const scr = mk(new THREE.PlaneGeometry(0.152, 0.092), screenMat, 0.07, 0.0405 + 0.012 * Math.sin(0.95), -0.05 + 0.012 * Math.cos(0.95) * -1, L); scr.rotation.x = -0.95;
+  { // rugged case: rubber corner bumpers, a raised bezel round the screen, side keys, a hand strap on the back
+    const padG = new THREE.Group(); padG.position.copy(pad.position); padG.rotation.copy(pad.rotation); L.add(padG);
+    const rub = new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.9 });
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const b = mk(new THREE.SphereGeometry(0.016, 14, 10), rub, sx * 0.08, sy * 0.05, 0.0055, padG); b.scale.set(1, 1, 0.62); }
+    const bz = rrect(0.168, 0.106, 0.01); bz.holes.push(rrect(0.154, 0.094, 0.006));
+    mk(new THREE.ExtrudeGeometry(bz, { depth: 0.0025, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.001, bevelSegments: 2 }), rub, 0, 0, 0.0125, padG);
+    for (const y of [0.022, 0, -0.022]) { const k = mk(cap(0.0035, 0.009, 6), rub, 0.0875, y, 0.005, padG); }
+    const strap = mk(new THREE.ExtrudeGeometry(rrect(0.11, 0.026, 0.008), { depth: 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2 }), new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.95 }), 0, 0, -0.009, padG);
+    const ant = mk(cap(0.0045, 0.018, 8), rub, -0.06, 0.062, 0.005, padG); ant.rotation.z = 0.05;
+  }
   // right: free hand (Operator) or flashlight (Security)
   const R = new THREE.Group(); R.position.set(0.22, -0.25, -0.38); R.rotation.set(-0.45, -0.25, -0.1); hands.add(R);
   const rh2 = makeHand(1); rh2.rotation.z = 0.3; rh2.userData.side = 1; R.add(rh2);
@@ -157,7 +167,16 @@ const hands = new THREE.Group(); camera.add(hands);
   const tl = mk(new THREE.CircleGeometry(0.024, 18), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }), 0, 0, -0.151, torchR); tl.rotation.y = Math.PI;
   mk(new THREE.TorusGeometry(0.0265, 0.003, 5, 20), new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.3, metalness: 0.8 }), 0, 0, -0.151, torchR);
   mk(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 10), new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.8 }), 0, 0, 0.052, torchR).rotation.x = Math.PI / 2;
-  const clip = mk(new THREE.BoxGeometry(0.006, 0.004, 0.07), alu, 0, 0.021, 0.0, torchR);
+  const clip = mk(cap(0.0032, 0.064, 6), alu, 0, 0.0215, 0.0, torchR); clip.rotation.x = Math.PI / 2; clip.scale.set(1.5, 1, 0.45); // pocket clip
+  { // head detail: a polished reflector bowl around a small LED, a toothed strike bezel, a rubber tail boot and a lanyard ring
+    tl.scale.setScalar(0.42);
+    const refl = mk(lathe([[0.0098, -0.087], [0.016, -0.094], [0.0235, -0.1]], 22), new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.12, metalness: 1, side: THREE.DoubleSide }), 0, 0, -0.0505, torchR); refl.rotation.x = Math.PI / 2;
+    const lensRing = mk(new THREE.RingGeometry(0.0236, 0.0262, 22), new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.4 }), 0, 0, -0.1508, torchR); lensRing.rotation.y = Math.PI;
+    const bezM = new THREE.MeshStandardMaterial({ color: 0x2b3137, roughness: 0.35, metalness: 0.8 });
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, t = mk(cap(0.0028, 0.005, 6), bezM, Math.cos(a) * 0.0268, Math.sin(a) * 0.0268, -0.1535, torchR); t.rotation.x = Math.PI / 2; t.scale.set(1.5, 1, 0.8); t.rotation.z = a; }
+    const boot = mk(new THREE.SphereGeometry(0.0105, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.85 }), 0, 0, 0.055, torchR); boot.rotation.x = Math.PI / 2; boot.scale.set(1, 0.7, 1);
+    const lan = mk(new THREE.TorusGeometry(0.008, 0.0016, 5, 14), alu, 0, -0.017, 0.054, torchR); lan.rotation.y = Math.PI / 2;
+  }
   hands.userData = { makeHand, rrect, L, R, lh, rh: rh2, curlHand, sleeve, glove, screenMat, wuScr, wu, torchR, pad, scr, lastYaw: 0, lastPitch: 0, swayX: 0, swayY: 0 };
 }
 hands.visible = false;
