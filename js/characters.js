@@ -160,6 +160,33 @@ const helmRimGeo = () => G('helmrim', () => {
   for (let k = 0; k < 64; k++) { const az = k / 64 * Math.PI * 2 - Math.PI, lo = helmEdge(az), c = Math.sqrt(1 - lo * lo); pts.push(new THREE.Vector3(Math.sin(az) * c * r * 0.98 * 1.005, 0.062 + lo * r * 0.95, 0.008 - Math.cos(az) * c * r * 1.08 * 1.005)); }
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, 0.0045, 6, true);
 });
+// Ball cap: a six-panel crown fitted over the head (front panels a touch taller), stitched seams, a
+// button, a curved brim with a down-bent edge, and a band round the lower edge.
+const CAP_EDGE = [[0, 0.05], [1.0, 0.04], [1.5, -0.03], [2.3, -0.07], [Math.PI, -0.09]];
+const capShape = (az) => { az = Math.abs(az); for (let k = 0; k < CAP_EDGE.length - 1; k++) { const [a0, t0] = CAP_EDGE[k], [a1, t1] = CAP_EDGE[k + 1]; if (az <= a1) { const u = (az - a0) / (a1 - a0); return t0 + (t1 - t0) * u * u * (3 - 2 * u); } } return CAP_EDGE[CAP_EDGE.length - 1][1]; };
+const CAP = { r: 0.124, cy: 0.035, sx: 0.93, sy: 0.82, sz: 1.03 };
+const capPt = (az, ny, grow = 1) => { const c = Math.sqrt(Math.max(0, 1 - ny * ny)), fr = Math.max(0, Math.cos(az)); return new THREE.Vector3(Math.sin(az) * c * CAP.r * CAP.sx * grow, CAP.cy + ny * CAP.r * CAP.sy * (1 + 0.08 * fr * Math.max(0, ny)), -Math.cos(az) * c * CAP.r * CAP.sz * grow); };
+const capGeo = () => G('capcrown', () => {
+  const g = new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), az = Math.atan2(x, -z), lo = capShape(az); const v = capPt(az, Math.max(y, lo)); p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals(); return g;
+});
+const capBandGeo = () => G('capband', () => { const pts = []; for (let k = 0; k < 60; k++) { const az = k / 60 * Math.PI * 2 - Math.PI; pts.push(capPt(az, capShape(az) + 0.02, 1.012)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 90, 0.004, 5, true); });
+const capBrimGeo = () => G('capbrim', () => {
+  const sh = new THREE.Shape(); sh.moveTo(-0.088, 0); for (let k = 0; k <= 20; k++) { const t = Math.PI - k / 20 * Math.PI; sh.lineTo(Math.cos(t) * 0.088, Math.sin(t) * 0.078); } sh.lineTo(-0.088, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 4 }); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, p.getY(i) - 2.0 * x * x - 0.1 * Math.max(0, -z)); } g.computeVertexNormals(); return g;
+});
+let capSeamN = null;
+const capSeams = () => { // seam ridges between the six panels, with a row of stitches beside each
+  if (capSeamN) return capSeamN; const W = 256, Hh = 64, d = new Uint8Array(W * Hh * 4);
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, k = ((u - 0.75) * 6 % 1 + 1) % 1, dd = Math.min(k, 1 - k) * W / 6, ridge = Math.exp(-dd * dd / 3) * (k < 0.5 ? 1 : -1), stitch = (Math.abs(dd - 3) < 0.8 && y % 4 < 2) ? 1 : 0;
+    const tw = Math.sin(x * Math.PI / 2) * ((y >> 1) & 1 ? 1 : -1), i = (y * W + x) * 4;
+    d[i] = 128 + ridge * 70 + tw * 14; d[i + 1] = 128 + stitch * 50 + Math.sin(y * Math.PI / 2) * 14; d[i + 2] = 235; d[i + 3] = 255;
+  }
+  capSeamN = new THREE.DataTexture(d, W, Hh, THREE.RGBAFormat); capSeamN.magFilter = THREE.LinearFilter; capSeamN.needsUpdate = true; return capSeamN;
+};
 // Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
 const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
   const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
@@ -404,11 +431,13 @@ export function makeHuman(opts = {}) {
     if (v === 1) { const mus = mesh(capsule(0.008, 0.04, 6), hairM, head, 0, -0.049, -0.104); mus.rotation.z = Math.PI / 2; }
     if (v === 3) { const beard = mesh(G('beard', () => new THREE.SphereGeometry(0.1, 24, 14, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.5, Math.PI * 0.42)), hairM, head, 0, 0.0, 0.0); beard.rotation.y = Math.PI / 2 + Math.PI; beard.scale.set(0.92, 1.12, 1.0); }
     if (false) { const stub = mesh(G('stubble', () => new THREE.SphereGeometry(0.1165, 24, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.55, Math.PI * 0.3)), std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.9, 0, { transparent: true, opacity: 0.45 }), head, 0, 0.0, 0.0); stub.rotation.y = Math.PI / 2 + Math.PI; stub.scale.set(0.87, 1.13, 1.03); }
-    if (idx % 4 === 2) { // ball cap with a peak
-      const crown = mesh(G('crown', () => new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), M.suit, head, 0, 0.045, 0.005); crown.scale.set(1, 0.85, 1.06);
-      mesh(sphere(0.0085, 10, 6), M.suit, head, 0, 0.045 + 0.128 * 0.85, 0.005).scale.y = 0.6; // crown button
-      const adj = mesh(G('capstrap', () => new THREE.TorusGeometry(0.03, 0.004, 5, 12, Math.PI)), M.gear, head, 0, 0.06, 0.128); adj.rotation.z = Math.PI; // back adjuster opening
-      const peak = mesh(G('peak', () => new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), M.suit, head, 0, 0.05, -0.1); peak.rotation.x = 0.12; peak.scale.set(1, 1, 0.75);
+    if (idx % 4 === 2) { // ball cap
+      const capM = M.suit.clone(); capM.normalMap = capSeams(); capM.normalScale = new THREE.Vector2(0.6, 0.6); capM.roughness = 0.95;
+      mesh(capGeo(), capM, head, 0, 0, 0);
+      mesh(capBandGeo(), M.suit, head, 0, 0, 0);
+      const top = capPt(0, 1); mesh(sphere(0.008, 10, 6), M.suit, head, 0, top.y + 0.001, 0).scale.y = 0.55; // crown button
+      const fr = capPt(0, capShape(0)); mesh(capBrimGeo(), M.suit, head, 0, fr.y + 0.004, fr.z + 0.014);
+      const bk = capPt(Math.PI, capShape(Math.PI) + 0.12); const adj = mesh(G('capstrap', () => new THREE.TorusGeometry(0.024, 0.0035, 5, 12, Math.PI)), M.gear, head, 0, bk.y - 0.012, bk.z + 0.001); adj.rotation.z = Math.PI; // back adjuster opening
     } else {
       // high-cut ballistic helmet: the shell rides up over the ears and drops at the nape, a rubber edge
       // trim follows the cut, accessory rails on both sides, a front mount, a rail light and a back patch
