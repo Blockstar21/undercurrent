@@ -554,7 +554,13 @@ export function makeHuman(opts = {}) {
   // arms
   const arms = [-1, 1].map(s => {
     const shoulder = joint(chest, s * 0.245, 0.215, 0);
-    const delt = mesh(G('deltoid', () => { const g = new THREE.SphereGeometry(0.066, 16, 12); g.scale(1, 1.25, 1.0); return g; }), M.suit, shoulder, -s * 0.006, -0.045, 0); if (kind !== 'guard') delt.scale.setScalar(0.86);
+    // deltoid: a teardrop cap over the top of the arm that tapers down into the upper arm, and a sloped
+    // trapezius running from the neck out to it, so the shoulder line is a slope, not a ball
+    const delt = mesh(G('deltoid2', () => { const g = new THREE.SphereGeometry(1, 18, 14), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = (1 - y) / 2, rr = 0.064 * (1.02 - 0.3 * t * t);
+        p.setXYZ(i, x * rr, y * 0.085, z * rr * 0.95); }
+      g.computeVertexNormals(); return g; }), M.suit, shoulder, -s * 0.01, -0.06, 0); if (kind !== 'guard') delt.scale.setScalar(0.88);
+    const trap = mesh(capsule(0.042, 0.13, 8), M.suit, chest, s * 0.15, 0.245, 0.01); trap.rotation.z = s * (Math.PI / 2 - 0.42); trap.scale.set(1, 1, 0.85); if (kind !== 'guard') trap.scale.setScalar(0.9);
     if (kind === 'guard') { // arm patch: a rounded badge with a coloured band
       const patch = mesh(G('patch', () => new THREE.ExtrudeGeometry(roundRectShape(0.05, 0.06, 0.012), { depth: 0.003, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 })), M.vest, shoulder, s * 0.06, -0.085, 0); patch.rotation.y = s * Math.PI / 2;
       const bandP = mesh(G('patchband', () => new THREE.PlaneGeometry(0.046, 0.014)), M.accent, shoulder, s * 0.0655, -0.078, 0); bandP.rotation.y = s * Math.PI / 2;
