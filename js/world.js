@@ -215,6 +215,24 @@ export function buildWorld(scene, quality) {
   // wall safety kit: a lathed fire extinguisher (domed shell, valve head, squeeze lever, gauge, hose to a horn,
   // wall bracket and a sign above) and a ship's life ring with wrapped bands and a grab line.
   // Local +z faces the room; shared geometry and materials so the per-floor batch merges them.
+  // ladder cable tray: two lipped C-rails, round rungs, a loose bundle of cables that sag between rungs and are
+  // tied down, and threaded hanger rods on a strut up to the deck (shared geometry; merged per floor).
+  const trayKit = (() => {
+    const sh = new THREE.Shape(), t = 0.006; // C-rail profile in (z, y): web on the outside, lips turned in
+    sh.moveTo(0, 0); sh.lineTo(-0.03, 0); sh.lineTo(-0.03, t); sh.lineTo(-t, t); sh.lineTo(-t, 0.1 - t); sh.lineTo(-0.025, 0.1 - t); sh.lineTo(-0.025, 0.1); sh.lineTo(0, 0.1); sh.lineTo(0, 0);
+    const rail = new THREE.ExtrudeGeometry(sh, { depth: C, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 });
+    rail.translate(0, -0.01, -C / 2); rail.rotateY(Math.PI / 2); // runs along x; web at z=0, lips toward +z
+    const rung = new THREE.CapsuleGeometry(0.011, 0.38, 3, 8); rung.rotateX(Math.PI / 2);
+    const cable = [];
+    for (let k = 0; k < 5; k++) { const z = -0.13 + k * 0.065, r = 0.018 + (k % 2) * 0.008, y0 = 0.019 + r, pts = [];
+      for (let i = 0; i <= 10; i++) { const x = -C / 2 + i * C / 10; pts.push(new THREE.Vector3(x, y0 - 0.004 * Math.abs(Math.sin(i * Math.PI * 7 / 10)) + (k === 2 ? r * 1.4 : 0), z + Math.sin(i * 0.9 + k) * 0.008)); }
+      cable.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, r, 7)); }
+    const tie = new THREE.TorusGeometry(0.19, 0.006, 4, 24, Math.PI); tie.scale(1, 0.32, 1); tie.rotateY(Math.PI / 2);
+    const strut = new THREE.CapsuleGeometry(0.02, 0.5, 3, 8); strut.rotateX(Math.PI / 2); strut.scale(1.3, 1, 1);
+    const rod = new THREE.CylinderGeometry(0.008, 0.008, 0.45, 6);
+    const nut = new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6);
+    return { rail, rung, cable, tie, strut, rod, nut };
+  })();
   const kitSpots = []; // wall kit placements (debug views)
   const wallKit = (() => {
     const red = new THREE.MeshStandardMaterial({ color: 0xb3201c, roughness: 0.32, metalness: 0.15 });
@@ -650,9 +668,14 @@ export function buildWorld(scene, quality) {
       const horiz = cell(f, x, y - 1) === '#' && cell(f, x, y + 1) === '#', vert = cell(f, x - 1, y) === '#' && cell(f, x + 1, y) === '#';
       if (!horiz && !vert) continue;
       const tg = new THREE.Group(); tg.position.set((x + 0.5) * C, WALL_H - 0.45, (y + 0.5) * C); if (vert) tg.rotation.y = Math.PI / 2;
-      const tray = new THREE.Mesh(rbGeo(C, 0.04, 0.4, 0.012), trayM); tg.add(tray);
-      for (const sd of [-1, 1]) { const lip = new THREE.Mesh(rbGeo(C, 0.08, 0.02, 0.008), trayM); lip.position.set(0, 0.04, sd * 0.2); tg.add(lip); }
-      for (let k = 0; k < 3; k++) { const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, C, 8), cableMs[k]); cb.rotation.z = Math.PI / 2; cb.position.set(0, 0.05, (k - 1) * 0.1); tg.add(cb); }
+      for (const sd of [-1, 1]) { const rl = new THREE.Mesh(trayKit.rail, trayM); rl.position.z = sd * 0.2; rl.scale.z = -sd; tg.add(rl); }
+      for (let k = 0; k < 8; k++) { const rg = new THREE.Mesh(trayKit.rung, trayM); rg.position.set(-C / 2 + 0.16 + k * (C - 0.32) / 7, 0.008, 0); tg.add(rg); }
+      for (let k = 0; k < 5; k++) { const cb = new THREE.Mesh(trayKit.cable[k], cableMs[k % 3]); tg.add(cb); }
+      for (const tx of [-C / 2 + 0.45, C / 2 - 0.45]) {
+        const tie = new THREE.Mesh(trayKit.tie, trayM); tie.position.set(tx, 0.055, 0); tg.add(tie);
+        const st = new THREE.Mesh(trayKit.strut, M.metal); st.position.set(tx + 0.2, -0.03, 0); tg.add(st);
+        for (const sd of [-1, 1]) { const rod = new THREE.Mesh(trayKit.rod, M.metal); rod.position.set(tx + 0.2, 0.2, sd * 0.25); tg.add(rod); const nut = new THREE.Mesh(trayKit.nut, M.metal); nut.position.set(tx + 0.2, -0.005, sd * 0.25); tg.add(nut); }
+      }
       g.add(tg);
     }
     // a few pipes along walls for texture
