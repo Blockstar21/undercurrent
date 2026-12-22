@@ -570,7 +570,7 @@ export function makeHuman(opts = {}) {
     const faceM = new THREE.MeshStandardMaterial({ map: faceTex(v, skinTone, hairHex, v === 3 ? 'beard' : v === 1 ? 'none' : 'stubble'), roughness: 0.52, normalMap: skinNormal(v), normalScale: new THREE.Vector2(0.3, 0.3), emissive: new THREE.Color(skinTone).multiplyScalar(0.03) });
     mesh(headGeo(v), faceM, head, 0, 0.0, 0);
     const lipM = std(new THREE.Color(skinTone).multiplyScalar(0.72).getHex(), 0.55);
-    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.74).getHex(), 0.62);
+    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.5).multiply(new THREE.Color(1.04, 0.92, 0.88)).getHex(), 0.56, 0, { emissive: new THREE.Color(skinTone).multiply(new THREE.Color(0.06, 0.016, 0.012)) }); // ears and lids: same depth of tone as the painted face, with a faint warm glow where light passes through thin skin
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
     const lashM = std(new THREE.Color(hairHex).lerp(new THREE.Color(0x0a0605), 0.5).getHex(), 0.8), creaseM = std(new THREE.Color(skinTone).multiplyScalar(0.55).getHex(), 0.7);
