@@ -266,7 +266,7 @@ const torsoGeo = (build) => G('torso' + build, () => {
   const g = new THREE.CylinderGeometry(1, 1, 1, 36, 14), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const y = v.y + 0.5, a = Math.atan2(v.z, v.x); // y 0 = waist .. 1 = neck
-    const w = y < 0.75 ? 0.165 + 0.07 * Math.pow(y / 0.75, 1.4) : 0.235 - 0.16 * Math.pow((y - 0.75) / 0.25, 1.6);
+    const w = y < 0.72 ? 0.165 + 0.058 * Math.pow(y / 0.72, 1.4) : 0.223 - 0.148 * Math.pow((y - 0.72) / 0.28, 1.25); // shoulders slope away from the neck instead of squaring off
     const d = y < 0.75 ? 0.115 + 0.035 * (y / 0.75) : 0.15 - 0.07 * Math.pow((y - 0.75) / 0.25, 1.4);
     let x = v.x * w * build, z = v.z * d;
     if (v.z < 0) z -= 0.022 * Math.exp(-Math.pow((y - 0.62) / 0.16, 2)) * Math.pow(Math.abs(Math.sin(a)), 2) * (1 - Math.abs(v.x) * 0.6); // chest
