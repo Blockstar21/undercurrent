@@ -561,6 +561,15 @@ export function makeHuman(opts = {}) {
       mesh(earRimGeo(), earM, ear, 0, 0, 0.006);
       mesh(sphere(0.008, 8, 6), earM, ear, 0.002, -0.006, 0.002).scale.set(0.8, 1, 0.7); // concha bowl
     }
+    { // radio earpiece: a bud in the right ear and a clear acoustic tube that runs back behind the ear, then coils down into the collar
+      const tubeM = new THREE.MeshStandardMaterial({ color: 0xd6e0e6, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false });
+      mesh(G('earbud', () => { const g = new THREE.SphereGeometry(0.0058, 12, 8); g.scale(0.8, 1, 0.9); return g; }), std(0x1c1f22, 0.4), head, 0.1, -0.003, 0.006);
+      mesh(G('eartube', () => {
+        const base = new THREE.CatmullRomCurve3([[0.101, -0.004, 0.01], [0.106, -0.011, 0.03], [0.104, -0.03, 0.05], [0.092, -0.07, 0.055], [0.074, -0.112, 0.048], [0.058, -0.15, 0.034]].map(a => new THREE.Vector3(...a)));
+        const pts = [], N = 90;
+        for (let i = 0; i <= N; i++) { const t = i / N, q = base.getPoint(t), k = Math.max(0, Math.min(1, (t - 0.42) / 0.08)), a = t * 15 * Math.PI * 2; pts.push(q.add(new THREE.Vector3(Math.cos(a) * 0.0045 * k, 0, Math.sin(a) * 0.0045 * k))); }
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 220, 0.0016, 6); }), tubeM, head, 0, 0, 0).castShadow = false;
+    }
     { // a mouth that opens: dark inside, a hint of upper teeth, and the lower lip dropping with the jaw (closed at rest, the sculpted lips show)
       const jaw = joint(head, 0, -0.068, -0.0975); // on the mouth line of the sculpt
       const inside = mesh(G('mouthin', () => { const g = new THREE.SphereGeometry(1, 16, 10); g.scale(0.0165, 0.0085, 0.0025); return g; }), new THREE.MeshStandardMaterial({ color: 0x2a1110, roughness: 0.7 }), jaw, 0, 0, -0.004);
