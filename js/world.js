@@ -233,6 +233,34 @@ export function buildWorld(scene, quality) {
     const nut = new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6);
     return { rail, rung, cable, tie, strut, rod, nut };
   })();
+  // elevator landing hardware (shared): brushed door leaves with kick plates and wired vision slots, grooved sill,
+  // a hooded floor lamp with direction arrows, and a screwed call plate with chrome-bezel buttons and a display.
+  const elevKit = (() => {
+    const brushedTex = (() => { const n = valueNoise(64, 64, 13); return dataTex(64, (x, y) => { const v = 150 + n(x * 0.05, y * 4) * 60 + (x % 7 === 0 ? 10 : 0); return [v, v + 4, v + 8]; }); })();
+    brushedTex.wrapS = brushedTex.wrapT = THREE.RepeatWrapping; brushedTex.repeat.set(2, 1);
+    const brushed = new THREE.MeshStandardMaterial({ color: 0x9aa4ab, map: brushedTex, roughness: 0.32, metalness: 0.75 });
+    const sl = roundRect(0.08, 0.5, 0.035); const slotFrame = new THREE.ExtrudeGeometry((() => { const o = roundRect(0.12, 0.54, 0.05); o.holes.push(sl); return o; })(), { depth: 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 });
+    const arrow = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.05, 0); sh.lineTo(0.03, 0.05); sh.lineTo(0.03, -0.05); sh.lineTo(-0.05, 0); return new THREE.ShapeGeometry(sh); })();
+    const hood = new THREE.SphereGeometry(0.13, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); hood.rotateX(Math.PI / 2); hood.scale(2.6, 1, 0.5);
+    const button = new THREE.SphereGeometry(0.022, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); button.rotateX(Math.PI / 2); button.scale(1, 1, 0.45);
+    const bezel = new THREE.TorusGeometry(0.027, 0.006, 6, 18);
+    return {
+      brushed, slotFrame, arrow, hood, button, bezel,
+      leaf: rbGeo(C * 0.4, 2.6, 0.05, 0.018), kick: rbGeo(C * 0.4 - 0.04, 0.3, 0.006, 0.003), rib: rbGeo(C * 0.4 - 0.1, 0.03, 0.006, 0.003),
+      edge: (() => { const g = new THREE.CapsuleGeometry(0.014, 2.5, 3, 8); g.scale(1, 1, 1.6); return g; })(),
+      slotGlass: new THREE.ShapeGeometry(sl),
+      sill: rbGeo(C * 0.82, 0.024, 0.13, 0.008), groove: rbGeo(C * 0.8, 0.006, 0.006, 0.002),
+      plate: rbGeo(0.17, 0.42, 0.03, 0.012), screw: new THREE.SphereGeometry(0.007, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
+      disp: new THREE.PlaneGeometry(0.1, 0.04),
+      rubber: new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x1a2530, roughness: 0.08, metalness: 0.6, emissive: 0x0a0e10 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xd0d4d8, roughness: 0.18, metalness: 0.95 }),
+      btnM: new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa020, emissiveIntensity: 0.6, roughness: 0.3 }),
+      btnArrow: new THREE.MeshBasicMaterial({ color: 0xfff2c0 }),
+      arrowM: new THREE.MeshBasicMaterial({ color: 0x6a1a10 }),
+      dispM: new THREE.MeshBasicMaterial({ color: 0xff5a20 }),
+    };
+  })();
   const kitSpots = []; // wall kit placements (debug views)
   const wallKit = (() => {
     const red = new THREE.MeshStandardMaterial({ color: 0xb3201c, roughness: 0.32, metalness: 0.15 });
@@ -633,14 +661,34 @@ export function buildWorld(scene, quality) {
         const fsh = roundRect(C * 0.98, WALL_H - 0.2, 0.05); { const hp = new THREE.Path(), hw = C * 0.4, hb = -(WALL_H - 0.2) / 2 + 0.02, ht = hb + 2.62; hp.moveTo(-hw, hb); hp.lineTo(-hw, ht); hp.lineTo(hw, ht); hp.lineTo(hw, hb); hp.lineTo(-hw, hb); fsh.holes.push(hp); }
         const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(fsh, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 }), M.elev);
         frame.position.set(0, (WALL_H - 0.2) / 2, -C * 0.5 + 0.02); eg.add(frame);
-        const carIn = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.8, 0.9), new THREE.MeshBasicMaterial({ color: 0xfff1d0 })); carIn.rotation.x = Math.PI / 2; carIn.position.set(0, 2.6, -C * 0.5 + 0.2); eg.add(carIn);
-        const car = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.8, 2.6), new THREE.MeshStandardMaterial({ color: 0xb59a6a, roughness: 0.4, metalness: 0.4, emissive: 0x2a2010 })); car.position.set(0, 1.3, -C * 0.5 + 0.16); eg.add(car);
-        const carRail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, C * 0.7, 8), M.elev); carRail.rotation.z = Math.PI / 2; carRail.position.set(0, 1.0, -C * 0.5 + 0.19); eg.add(carRail);
+        const carIn = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.8, 0.9), new THREE.MeshBasicMaterial({ color: 0xfff1d0 })); carIn.rotation.x = Math.PI / 2; carIn.position.set(0, 2.6, -C * 0.5 + 0.06); eg.add(carIn);
+        const car = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.8, 2.6), new THREE.MeshStandardMaterial({ color: 0xb59a6a, roughness: 0.4, metalness: 0.4, emissive: 0x2a2010 })); car.position.set(0, 1.3, -C * 0.5 + 0.025); eg.add(car); // car interior sits behind the closed leaves
+        const carRail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, C * 0.7, 8), M.elev); carRail.rotation.z = Math.PI / 2; carRail.position.set(0, 1.0, -C * 0.5 + 0.05); eg.add(carRail);
         const doors2 = [];
-        for (const sd of [-1, 1]) { const d = new THREE.Mesh(rbGeo(C * 0.4, 2.6, 0.05, 0.015), M.elev); d.position.set(sd * C * 0.2, 1.3, -C * 0.5 + 0.1); eg.add(d); doors2.push({ m: d, sd }); }
+        for (const sd of [-1, 1]) { // each leaf: brushed panel, kick plate, rubber safety edge, wired vision slot, stiffener ribs
+          const d = new THREE.Group(); d.position.set(sd * C * 0.2, 1.3, -C * 0.5 + 0.1); eg.add(d); doors2.push({ m: d, sd });
+          d.add(new THREE.Mesh(elevKit.leaf, elevKit.brushed));
+          const kp = new THREE.Mesh(elevKit.kick, M.elev); kp.position.set(0, -1.12, 0.028); d.add(kp);
+          const ed = new THREE.Mesh(elevKit.edge, elevKit.rubber); ed.position.set(-sd * (C * 0.2 - 0.012), 0, 0.012); d.add(ed);
+          const vf = new THREE.Mesh(elevKit.slotFrame, M.elev); vf.position.set(-sd * 0.22, 0.55, 0.028); d.add(vf);
+          const vg = new THREE.Mesh(elevKit.slotGlass, elevKit.glass); vg.position.set(-sd * 0.22, 0.55, 0.03); d.add(vg);
+          for (const ry of [-0.55, 0.05]) { const rb = new THREE.Mesh(elevKit.rib, M.elev); rb.position.set(0, ry, 0.028); d.add(rb); }
+          mergeStatic(d);
+        }
+        const sill = new THREE.Mesh(elevKit.sill, M.metal); sill.position.set(0, 0.012, -C * 0.5 + 0.17); eg.add(sill);
+        for (let k = -2; k <= 2; k++) { const gr = new THREE.Mesh(elevKit.groove, M.dark); gr.position.set(0, 0.026, -C * 0.5 + 0.17 + k * 0.022); eg.add(gr); }
+        const hood = new THREE.Mesh(elevKit.hood, M.dark); hood.position.set(0, 2.95, -C * 0.5 + 0.18); eg.add(hood);
         const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), indicatorMats[f * 4 + zoneOf(x, y)]); lamp.position.set(0, 2.95, -C * 0.5 + 0.2); lamp.userData.elevLamp = true; eg.add(lamp);
-        const panel = new THREE.Mesh(rbGeo(0.16, 0.32, 0.04, 0.012), M.dark); panel.position.set(C * 0.47, 1.3, -C * 0.5 + 0.22); eg.add(panel);
-        for (const by of [1.38, 1.22]) { const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0xffb020 })); bt.rotation.x = Math.PI / 2; bt.position.set(C * 0.47, by, -C * 0.5 + 0.245); eg.add(bt); }
+        for (const ax of [-0.28, 0.28]) { const ar = new THREE.Mesh(elevKit.arrow, elevKit.arrowM); ar.position.set(ax, 2.95, -C * 0.5 + 0.215); if (ax > 0) ar.rotation.z = Math.PI; eg.add(ar); }
+        const panel = new THREE.Mesh(elevKit.plate, elevKit.brushed); panel.position.set(C * 0.47, 1.3, -C * 0.5 + 0.22); eg.add(panel);
+        for (const [sx2, sy2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const sc2 = new THREE.Mesh(elevKit.screw, M.metal); sc2.position.set(C * 0.47 + sx2 * 0.065, 1.3 + sy2 * 0.18, -C * 0.5 + 0.236); eg.add(sc2); }
+        const disp = new THREE.Mesh(elevKit.disp, elevKit.dispM); disp.position.set(C * 0.47, 1.47, -C * 0.5 + 0.237); eg.add(disp);
+        const key = new THREE.Mesh(elevKit.bezel, M.dark); key.position.set(C * 0.47, 1.11, -C * 0.5 + 0.236); key.scale.setScalar(0.6); eg.add(key);
+        for (const by of [1.36, 1.22]) {
+          const bz = new THREE.Mesh(elevKit.bezel, elevKit.chrome); bz.position.set(C * 0.47, by, -C * 0.5 + 0.236); eg.add(bz);
+          const bt = new THREE.Mesh(elevKit.button, elevKit.btnM); bt.position.set(C * 0.47, by, -C * 0.5 + 0.244); eg.add(bt);
+          const ba = new THREE.Mesh(elevKit.arrow, elevKit.btnArrow); ba.scale.setScalar(0.35); ba.rotation.z = by > 1.3 ? -Math.PI / 2 : Math.PI / 2; ba.position.set(C * 0.47, by, -C * 0.5 + 0.2535); eg.add(ba);
+        }
         elevDoors.push({ f, x: cx, z: cz, doors: doors2, open: 0 });
         const mark = new THREE.Mesh(new THREE.PlaneGeometry(C * 0.9, C * 0.9), new THREE.MeshBasicMaterial({ color: 0x2060a0, transparent: true, opacity: 0.18 })); mark.rotation.x = -Math.PI / 2; mark.position.set(cx, 0.015, cz); g.add(mark);
       }
