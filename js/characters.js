@@ -485,15 +485,27 @@ export function makeHuman(opts = {}) {
     const tape = mesh(G('tape', () => new THREE.PlaneGeometry(0.1, 0.025)), std(0xe8e4d8, 0.8), chest, 0.085, 0.0, -0.2); tape.rotation.y = Math.PI + 0.18;
   } else {
     // low-profile chest rig: a contoured plate, cross straps, slim pouches, a tool sheath and a cable pack
-    const plate = mesh(G('opplate', () => new THREE.ExtrudeGeometry(roundRectShape(0.3, 0.27, 0.07), { depth: 0.025, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 6 })), M.vest, chest, 0, 0.06, -0.13 - 0.025);
+    const plate = mesh(G('opplate2', () => { // wraps round the chest: edges bent back toward the body, with a stitched border channel
+      const g = new THREE.ExtrudeGeometry(roundRectShape(0.3, 0.27, 0.07), { depth: 0.025, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 8, steps: 1 }), p = g.attributes.position;
+      // subdivide across x by re-sampling isn't possible on an extrude, so bend what we have (outline points are dense on the corners)
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + 1.25 * x * x); }
+      g.computeVertexNormals(); return g; }), M.vest, chest, 0, 0.06, -0.13 - 0.025);
     for (const sd of [-1, 1]) {
       const st = mesh(capsule(0.012, 0.4, 6), M.gear, chest, sd * 0.08, 0.05, 0); st.rotation.z = sd * 0.42; st.scale.set(1, 1, 0.5);
       const strapF = mesh(G('opstrapF', () => new THREE.TorusGeometry(0.2, 0.01, 5, 24, Math.PI * 0.5)), M.gear, chest, sd * 0.11, 0.14, 0); strapF.rotation.set(0, Math.PI / 2, Math.PI * 0.25); strapF.scale.set(1, 1, 0.55);
       const buckle = mesh(G('opbuckle', () => rbox(0.03, 0.022, 0.012, 0.005)), std(0x5a6066, 0.3, 0.8), chest, sd * 0.1, 0.17, -0.17);
     }
-    for (const x of [-0.09, 0, 0.09]) { mesh(G('oppouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.065, 0.085, 0.014), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 })), M.gear, chest, x, -0.03, -0.185); const lip = mesh(G('oppouchlip', () => flapGeo(0.068, 0.018, 0.04)), M.vest, chest, x, 0.012, -0.175); }
+    for (const x of [-0.09, 0, 0.09]) { const pz = 1.25 * x * x, ry = Math.atan(2.5 * x); const po = mesh(G('oppouch', () => new THREE.ExtrudeGeometry(roundRectShape(0.065, 0.085, 0.014), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 })), M.gear, chest, x, -0.03, -0.185 + pz); po.rotation.y = ry; const lip = mesh(G('oppouchlip', () => flapGeo(0.068, 0.018, 0.04)), M.vest, chest, x, 0.012, -0.175 + pz); lip.rotation.y = ry; }
     const tab = mesh(G('optab', () => new THREE.ExtrudeGeometry(roundRectShape(0.1, 0.07, 0.01), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 })), std(0x1b1f23, 0.4, 0.3), chest, 0, 0.13, -0.175);
-    const scr = mesh(G('optabscr', () => new THREE.PlaneGeometry(0.084, 0.05)), new THREE.MeshBasicMaterial({ color: 0x1f6a3a }), chest, 0, 0.13, -0.1925); scr.rotation.y = Math.PI;
+    const scr = mesh(G('optabscr', () => new THREE.PlaneGeometry(0.084, 0.05)), new THREE.MeshBasicMaterial({ map: G('opscrtex', () => { // wrist-map style readout: a dim floor plan, a blip and two text lines, not a flat green slab
+      const w = 64, h = 40, d = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; let g = 18 + ((x + y) % 7 === 0 ? 6 : 0), r = 4, b = 10;
+        const wall = (x % 16 === 2 && y > 8 && y < 34) || (y % 12 === 9 && x > 2 && x < 50); if (wall) { g = 120; r = 30; b = 50; }
+        const blip = Math.hypot(x - 33, y - 21); if (blip < 2.2) { r = 230; g = 120; b = 40; } else if (Math.abs(blip - 5) < 0.6) { g = 140; r = 50; }
+        if (x > 52 && x < 61 && (y === 6 || y === 9 || y === 12)) { g = 170; r = 60; b = 80; }
+        if (y < 3) { g = 80; r = 20; b = 30; }
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
+      const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }) }), chest, 0, 0.13, -0.1925); scr.rotation.y = Math.PI;
     
     const pack = mesh(G('oppack', () => { const g = new THREE.ExtrudeGeometry(roundRectShape(0.22, 0.28, 0.08), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 5, curveSegments: 8 }); return g; }), M.vest, chest, 0, 0.03, 0.15);
     for (let k = 0; k < 3; k++) mesh(G('opweb', () => rbox(0.2, 0.014, 0.008, 0.003)), M.gear, chest, 0, 0.12 - k * 0.045, 0.232);
