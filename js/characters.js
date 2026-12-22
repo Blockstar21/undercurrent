@@ -228,6 +228,34 @@ function limb(key, profile, len, sx = 1, sz = 1) {
     const g = new THREE.LatheGeometry(pts, 20); g.scale(sx, 1, sz); return g;
   });
 }
+// Limb with muscle shape: the same lathe, then pushed out where muscle sits. Front is -z. bump() is a soft hill
+// along the limb; the front/back weights come from the angle round it, so a quad swells at the front of the thigh,
+// a calf at the back of the shin, and the shin bone stays flatter.
+const bump = (t, c, w) => Math.exp(-Math.pow((t - c) / w, 2));
+function limbShaped(key, profile, len, sx, sz, shape) {
+  return G('limbS' + key, () => {
+    const g = limb('raw' + key, profile, len, 1, 1).clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue;
+      const t = Math.min(1, Math.max(0, -y / len)), front = Math.max(0, -z / r), back = Math.max(0, z / r), side = Math.abs(x / r);
+      const k = 1 + shape(t, front, back, side);
+      p.setX(i, x * k); p.setZ(i, z * k);
+    }
+    g.scale(sx, 1, sz); g.computeVertexNormals(); return g;
+  });
+}
+// Trousers bloused over the boot top: a soft roll of cloth that bunches in uneven folds round the ankle.
+const blouseGeo = () => G('blouse', () => {
+  const pts = []; const prof = [[0.046, 0.05], [0.048, 0.03], [0.054, 0.008], [0.059, -0.012], [0.06, -0.026], [0.057, -0.038], [0.0, -0.04]];
+  for (const [r, y] of prof) pts.push(new THREE.Vector2(r, y));
+  const g = new THREE.LatheGeometry(pts, 28), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue;
+    const a = Math.atan2(x, z), fold = Math.sin(a * 7 + 0.6) * 0.55 + Math.sin(a * 3 - 1.1) * 0.45, w = Math.exp(-Math.pow((y + 0.015) / 0.02, 2));
+    const k = 1 + fold * 0.045 * w; p.setX(i, x * k); p.setZ(i, z * k); p.setY(i, y + fold * 0.004 * w);
+  }
+  g.computeVertexNormals(); return g;
+});
 // Torso shaped from a cylinder: broad chest and shoulders, a waist, flat back, a slight chest swell.
 const torsoGeo = (build) => G('torso' + build, () => {
   const g = new THREE.CylinderGeometry(1, 1, 1, 36, 14), p = g.attributes.position, v = new THREE.Vector3();
@@ -350,8 +378,8 @@ export function makeHuman(opts = {}) {
   // legs
   const legs = [-1, 1].map(s => {
     const hip = joint(pelvis, s * 0.1, -0.05, 0);
-    mesh(limb('thigh', [[0, 0.098], [0.18, 0.102], [0.55, 0.088], [0.9, 0.068], [1, 0.064]], 0.42, 1, 0.95), M.suit, hip, 0, 0.0, 0);
-    mesh(G('cargo', () => { const g = rbox(0.09, 0.1, 0.04, 0.012).clone(); g.rotateY(Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0.004) p.setX(i, p.getX(i) + 0.006 * (1 - (p.getY(i) / 0.05) ** 2)); g.computeVertexNormals(); return g; }), M.suit, hip, s * 0.092, -0.2, 0.0).scale.x = s; // bellows pocket, fuller at the middle
+    mesh(limbShaped('thigh', [[0, 0.098], [0.18, 0.102], [0.55, 0.088], [0.9, 0.066], [1, 0.064]], 0.42, 1, 0.95, (t, f, b, sd) => 0.09 * f * bump(t, 0.38, 0.22) + 0.05 * b * bump(t, 0.12, 0.14) - 0.04 * sd * bump(t, 0.6, 0.3) + 0.05 * f * bump(t, 0.93, 0.06)), M.suit, hip, 0, 0.0, 0); // quads at the front, seat at the back, knee cap
+    mesh(G('cargo', () => { const g = rbox(0.09, 0.1, 0.04, 0.012).clone(); g.rotateY(Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0.004) p.setX(i, p.getX(i) + 0.006 * (1 - (p.getY(i) / 0.05) ** 2)); g.computeVertexNormals(); return g; }), M.suit, hip, s * 0.092, -0.2, 0.0).rotation.y = s < 0 ? Math.PI : 0; // bellows pocket, fuller at the middle (turned, not mirrored, so it keeps its faces)
     mesh(G('cargoflap', () => { const g = rbox(0.095, 0.028, 0.012, 0.005).clone(); g.rotateY(Math.PI / 2); return g; }), M.vest, hip, s * 0.094, -0.15, 0.0);
     if (kind === 'guard') { }
     else {
@@ -365,11 +393,11 @@ export function makeHuman(opts = {}) {
     }
     const knee = joint(hip, 0, -0.44, 0);
     if (kind === 'guard') { // hard-shell knee pad that moves with the knee, with its strap
-      const kp = mesh(G('gknee', () => { const g = new THREE.SphereGeometry(0.072, 18, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.18, Math.PI * 0.64); g.rotateY(Math.PI / 2 + Math.PI); return g; }), M.gear, knee, 0, 0.0, -0.004); kp.scale.set(0.95, 1.15, 1.05); kp.material = M.gear.clone(); kp.material.side = THREE.DoubleSide;
+      const kp = mesh(G('gknee', () => { const g = new THREE.SphereGeometry(0.072, 18, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.18, Math.PI * 0.64); g.rotateY(Math.PI / 2 + Math.PI); return g; }), M.gear, knee, 0, 0.0, -0.004); kp.scale.set(1.02, 1.18, 0.8); kp.material = M.gear.clone(); kp.material.side = THREE.DoubleSide;
       mesh(G('gkneestrap', () => new THREE.TorusGeometry(0.066, 0.006, 5, 18)), M.vest, knee, 0, -0.05, 0.002).rotation.x = Math.PI / 2;
     }
-    mesh(limb('calf', [[0, 0.068], [0.25, 0.074], [0.6, 0.058], [0.95, 0.047], [1, 0.047]], 0.42, 1, 1.05), M.suit, knee, 0, 0.0, 0);
-    mesh(G('cuff', () => new THREE.TorusGeometry(0.05, 0.012, 6, 16)), M.suit, knee, 0, -0.36, 0).rotation.x = Math.PI / 2;
+    mesh(limbShaped('calf', [[0, 0.066], [0.25, 0.07], [0.6, 0.056], [0.95, 0.047], [1, 0.047]], 0.42, 1, 1.05, (t, f, b, sd) => 0.24 * b * b * bump(t, 0.27, 0.18) - 0.05 * f * bump(t, 0.5, 0.35) + 0.02 * sd * bump(t, 0.3, 0.2)), M.suit, knee, 0, 0.0, 0); // calf muscle at the back, flat shin bone
+    mesh(blouseGeo(), M.suit, knee, 0, -0.34, 0); // trousers bunched over the boot top
     if (kind !== 'guard') { // moulded shin guard over the front of the calf, held by two straps
       const sgd = mesh(G('opshin', () => new THREE.CylinderGeometry(0.081, 0.063, 0.24, 14, 4, true, Math.PI - 0.85, 1.7)), opArmorM(M), knee, 0, -0.2, 0); sgd.scale.z = 1.05;
       for (const y of [-0.12, -0.28]) { const st = mesh(G('opshinstrap' + y, () => new THREE.TorusGeometry(y > -0.2 ? 0.071 : 0.058, 0.005, 4, 18)), M.gear, knee, 0, y, 0); st.rotation.x = Math.PI / 2; st.scale.y = 1.05; }
