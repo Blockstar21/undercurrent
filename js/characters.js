@@ -593,14 +593,15 @@ export function makeHuman(opts = {}) {
       const patch = mesh(G('patch', () => new THREE.ExtrudeGeometry(roundRectShape(0.05, 0.06, 0.012), { depth: 0.003, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 })), M.vest, shoulder, s * 0.06, -0.085, 0); patch.rotation.y = s * Math.PI / 2;
       const bandP = mesh(G('patchband', () => new THREE.PlaneGeometry(0.046, 0.014)), M.accent, shoulder, s * 0.0655, -0.078, 0); bandP.rotation.y = s * Math.PI / 2;
     }
-    mesh(limb('upperarm', [[0, 0.064], [0.3, 0.062], [0.6, 0.056], [0.92, 0.048], [1, 0.047]], 0.3), M.suit, shoulder, 0, 0, 0);
+    mesh(limbShaped('upperarm', [[0, 0.064], [0.3, 0.062], [0.6, 0.055], [0.92, 0.047], [1, 0.047]], 0.3, 1, 1, (t, f, b, sd) => 0.11 * f * bump(t, 0.5, 0.2) + 0.13 * b * bump(t, 0.33, 0.22) - 0.04 * sd * bump(t, 0.7, 0.25)), M.suit, shoulder, 0, 0, 0); // biceps in front, triceps behind
     const elbow = joint(shoulder, 0, -0.3, 0);
-    mesh(limb('forearm', [[0, 0.047], [0.25, 0.052], [0.75, 0.04], [1, 0.035]], 0.27), M.suit, elbow, 0, 0, 0);
+    mesh(limbShaped('forearm', [[0, 0.046], [0.22, 0.052], [0.75, 0.039], [1, 0.035]], 0.27, 1.08, 0.9, (t, f, b, sd) => 0.07 * f * bump(t, 0.25, 0.2) + 0.05 * b * bump(t, 0.08, 0.1) + 0.04 * sd * bump(t, 0.25, 0.22)), M.suit, elbow, 0, 0, 0); // muscle near the elbow, flatter at the wrist
     if (kind !== 'guard') { // forearm guard on the outside of each arm, and an elbow cap
       mesh(G('opfore' + s, () => new THREE.CylinderGeometry(0.059, 0.048, 0.15, 12, 3, true, (s > 0 ? Math.PI / 2 : Math.PI * 1.5) - 0.8, 1.6)), opArmorM(M), elbow, 0, -0.125, 0);
       const ec = mesh(G('opelbow', () => new THREE.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)), opArmorM(M), elbow, 0, 0.0, 0.012); ec.rotation.x = Math.PI / 2; ec.scale.set(1, 1, 0.8);
     }
-    mesh(G('sleevecuff', () => new THREE.TorusGeometry(0.036, 0.009, 6, 14)), M.suit, elbow, 0, -0.25, 0).rotation.x = Math.PI / 2;
+    mesh(blouseGeo(), M.suit, elbow, 0, -0.215, 0).scale.set(0.78, 0.8, 0.72); // sleeve end gathered over the glove cuff
+    mesh(G('elbowfold', () => { const g = new THREE.TorusGeometry(0.046, 0.007, 5, 14, Math.PI * 0.9); g.rotateX(Math.PI / 2); g.rotateY(-Math.PI * 0.05); return g; }), M.suit, elbow, 0, -0.03, 0.004).scale.set(1.05, 1, 0.95); // cloth bunching in the crook of the elbow
     const wrist = joint(elbow, 0, -0.27, 0);
     // hand: a padded palm and four fingers of three segments each, plus an opposable thumb, all jointed
     // palm sculpted from a sphere: narrow at the wrist and widening to the knuckles, a flat back, a padded
