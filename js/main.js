@@ -91,12 +91,27 @@ const hands = new THREE.Group(); camera.add(hands);
   const cap = (r, l, rs = 12) => new THREE.CapsuleGeometry(r, l, 6, rs);
   const lathe = (pts, seg = 20) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
   const rrect = (w, h, r) => { const sh = new THREE.Shape(), x = -w / 2, y = -h / 2; sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h); sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r); sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return sh; };
+  // sleeve: one lathed tube with the cloth folds pushed into it. The folds run on a slant and break up round
+  // the arm (they never close into rings), crowd together where the sleeve bunches at the glove, and a seam runs
+  // along the underside. Lathe y runs from the elbow (-0.13) to the wrist end (+0.16).
+  const sleeveCache = {};
+  const sleeveGeo = (side) => sleeveCache[side] || (sleeveCache[side] = (() => {
+    const prof = [[-0.13, 0.03], [-0.1, 0.04], [0.0, 0.044], [0.1, 0.046], [0.16, 0.048]], pts = [new THREE.Vector2(0, -0.131)];
+    for (let i = 0; i <= 40; i++) { const y = -0.128 + i * (0.288 / 40); let r = 0.03; for (let k = 0; k < prof.length - 1; k++) if (y >= prof[k][0] && y <= prof[k + 1][0]) { const t = (y - prof[k][0]) / (prof[k + 1][0] - prof[k][0]); r = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t * t * (3 - 2 * t); } pts.push(new THREE.Vector2(r, y)); }
+    pts.push(new THREE.Vector2(0, 0.17));
+    const g = new THREE.LatheGeometry(pts, 36), q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue;
+      const a = Math.atan2(x, z) * side, near = Math.max(0, Math.min(1, (y + 0.06) / 0.2));
+      const fold = Math.sin(y * 70 + 1.6 * Math.sin(a * 2 + 0.7) + a * 0.9) * (0.55 + 0.45 * Math.sin(a * 3 + y * 20)), crease = Math.sin(y * 150 + a * 2.3) * 0.25;
+      const seam = -0.0018 * Math.exp(-Math.pow((Math.abs(a) - Math.PI) / 0.06, 2) * 1) ;
+      const d = (0.0024 + 0.0072 * near) * (fold + crease * near) + seam;
+      q.setX(i, x * (1 + d / r)); q.setZ(i, z * (1 + d / r)); }
+    g.computeVertexNormals(); return g; })());
   // one gloved hand and forearm: a sleeve with folds, a cuff, a padded palm with knuckle armour,
   // four fingers of three joints each and a two-joint thumb. fingers come back for animation.
   function makeHand(side) {
     const H = new THREE.Group();
-    const fore = mk(lathe([[0.0, -0.13], [0.03, -0.128], [0.04, -0.1], [0.044, 0.0], [0.046, 0.1], [0.048, 0.16], [0.0, 0.17]], 22), sleeve, 0, 0, 0.17, H); fore.rotation.x = -Math.PI / 2; fore.scale.set(1, 1, 0.82);
-    for (let k = 0; k < 4; k++) { const f = mk(new THREE.TorusGeometry(0.043 + k * 0.001, 0.0045, 5, 22), sleeve, 0, 0, 0.09 + k * 0.035, H); f.rotation.set(0.12 * (k % 2 ? 1 : -1), 0.08 * side, 0); f.scale.set(1, 0.84, 1); }
+    const fore = mk(sleeveGeo(side), sleeve, 0, 0, 0.17, H); fore.rotation.x = -Math.PI / 2; fore.scale.set(1, 1, 0.82);
     const cuff = mk(new THREE.CylinderGeometry(0.039, 0.036, 0.034, 18, 1, true), cuffM, 0, 0, 0.045, H); cuff.rotation.x = Math.PI / 2; cuff.material.side = THREE.DoubleSide; cuff.scale.set(1, 1, 0.84);
     const band = mk(new THREE.TorusGeometry(0.038, 0.003, 4, 20), reflM, 0, 0, 0.034, H); band.scale.set(1, 0.84, 1); band.visible = false;
     const wrist = mk(cap(0.03, 0.03), glove, 0, 0, 0.018, H); wrist.rotation.x = Math.PI / 2; wrist.scale.set(1.12, 1, 0.75);
