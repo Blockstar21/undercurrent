@@ -212,6 +212,69 @@ export function buildWorld(scene, quality) {
     fragmentShader: 'uniform vec3 col; uniform float k; varying float vY; varying float vE; void main(){ float a = pow(1.0 - vY, 1.3) * pow(vE, 1.3) * k; gl_FragColor = vec4(col, a); }' });
     shaftMats[z] = m; return m; };
 
+  // wall safety kit: a lathed fire extinguisher (domed shell, valve head, squeeze lever, gauge, hose to a horn,
+  // wall bracket and a sign above) and a ship's life ring with wrapped bands and a grab line.
+  // Local +z faces the room; shared geometry and materials so the per-floor batch merges them.
+  const kitSpots = []; // wall kit placements (debug views)
+  const wallKit = (() => {
+    const red = new THREE.MeshStandardMaterial({ color: 0xb3201c, roughness: 0.32, metalness: 0.15 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.22, metalness: 0.9 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.75 });
+    const label = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.6 });
+    const sign = new THREE.MeshStandardMaterial({ color: 0xc62a20, roughness: 0.5, emissive: 0x300504 });
+    const ringM = new THREE.MeshStandardMaterial({ color: 0xe0491f, roughness: 0.55 });
+    const bandM = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.4, metalness: 0.1 });
+    const ropeM = new THREE.MeshStandardMaterial({ color: 0xcfc3a0, roughness: 0.9 });
+    const prof = [[0, 0], [0.06, 0.004], [0.082, 0.02], [0.088, 0.05], [0.088, 0.4], [0.084, 0.43], [0.07, 0.465], [0.045, 0.485], [0.026, 0.495], [0.022, 0.51]];
+    const shellG = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 22);
+    const labelG = new THREE.CylinderGeometry(0.0895, 0.0895, 0.16, 22, 1, true, -0.9, 1.8);
+    const neckG = new THREE.CylinderGeometry(0.02, 0.024, 0.045, 10);
+    const headG = rbGeo(0.05, 0.05, 0.06, 0.018);
+    const leverG = new THREE.CapsuleGeometry(0.011, 0.12, 3, 8); leverG.rotateZ(Math.PI / 2);
+    const gaugeG = new THREE.CylinderGeometry(0.018, 0.018, 0.012, 14); gaugeG.rotateX(Math.PI / 2);
+    const faceG = new THREE.CircleGeometry(0.014, 12);
+    const hoseG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.03, 0.53, 0.02), new THREE.Vector3(0.09, 0.5, 0.06), new THREE.Vector3(0.11, 0.38, 0.07), new THREE.Vector3(0.1, 0.22, 0.06), new THREE.Vector3(0.095, 0.12, 0.05)]), 16, 0.011, 6);
+    const hornG = new THREE.CylinderGeometry(0.012, 0.022, 0.07, 10);
+    const bandG = new THREE.TorusGeometry(0.094, 0.008, 5, 18, Math.PI); bandG.rotateX(Math.PI / 2); bandG.rotateY(Math.PI);
+    const plateG = rbGeo(0.07, 0.34, 0.012, 0.005);
+    const signG = rbGeo(0.24, 0.16, 0.012, 0.012);
+    const arrowG = new THREE.ConeGeometry(0.05, 0.08, 3); arrowG.rotateZ(Math.PI);
+    const torG = new THREE.TorusGeometry(0.3, 0.075, 10, 28);
+    const wrapG = new THREE.CylinderGeometry(0.079, 0.079, 0.065, 16, 1, true);
+    const ropeG = new THREE.TorusGeometry(0.39, 0.009, 4, 40);
+    const hookG = new THREE.TorusGeometry(0.05, 0.012, 6, 10, Math.PI); hookG.rotateZ(Math.PI);
+    const face = (o, dx, dy, wx, wz, y) => { o.position.set(wx, y, wz); o.rotation.y = Math.atan2(dx, dy); return o; };
+    return {
+      ext(wx, wz, dx, dy) {
+        const e = new THREE.Group(); face(e, dx, dy, wx, wz, 0.66);
+        const plate = new THREE.Mesh(plateG, M.metal); plate.position.set(0, 0.26, -0.035); e.add(plate);
+        const body = new THREE.Group(); body.position.z = 0.06; e.add(body);
+        body.add(new THREE.Mesh(shellG, red));
+        const lb = new THREE.Mesh(labelG, label); lb.position.y = 0.23; body.add(lb);
+        for (const by of [0.16, 0.34]) { const b = new THREE.Mesh(bandG, M.metal); b.position.y = by; b.position.z = -0.002; body.add(b); }
+        const nk = new THREE.Mesh(neckG, chrome); nk.position.y = 0.53; body.add(nk);
+        const hd = new THREE.Mesh(headG, chrome); hd.position.y = 0.57; body.add(hd);
+        const lv1 = new THREE.Mesh(leverG, rubber); lv1.position.set(-0.04, 0.61, 0); lv1.rotation.z = -0.25; body.add(lv1);
+        const lv2 = new THREE.Mesh(leverG, rubber); lv2.position.set(-0.04, 0.585, 0); lv2.rotation.z = -0.05; body.add(lv2);
+        const gg = new THREE.Mesh(gaugeG, chrome); gg.position.set(-0.005, 0.575, 0.034); body.add(gg);
+        const gf = new THREE.Mesh(faceG, label); gf.position.set(-0.005, 0.575, 0.0405); body.add(gf);
+        body.add(new THREE.Mesh(hoseG, rubber));
+        const hn = new THREE.Mesh(hornG, rubber); hn.position.set(0.095, 0.08, 0.05); body.add(hn);
+        const sg = new THREE.Mesh(signG, sign); sg.position.set(0, 0.95, -0.03); e.add(sg);
+        const ar = new THREE.Mesh(arrowG, bandM); ar.position.set(0, 0.95, -0.015); ar.scale.z = 0.15; e.add(ar);
+        return e;
+      },
+      ring(wx, wz, dx, dy) {
+        const r = new THREE.Group(); face(r, dx, dy, wx, wz, 1.7);
+        const hk = new THREE.Mesh(hookG, M.metal); hk.position.set(0, 0.33, -0.02); r.add(hk);
+        const t = new THREE.Mesh(torG, ringM); t.position.z = 0.05; r.add(t);
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; const w = new THREE.Mesh(wrapG, bandM); w.position.set(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.05); w.rotation.set(0, 0, a); r.add(w); }
+        const rp = new THREE.Mesh(ropeG, ropeM); rp.position.z = 0.05; rp.scale.set(1, 0.97, 1); r.add(rp);
+        return r;
+      },
+    };
+  })();
+
   for (let f = 0; f < FLOORS; f++) {
     const g = new THREE.Group(); g.position.y = f * FH; scene.add(g); floors.push(g);
     // floor + ceiling
@@ -601,11 +664,9 @@ export function buildWorld(scene, quality) {
         if (rr() < 0.25) { // fire extinguisher or life ring on the wall
           const wx = (x + 0.5 + dx * 0.53) * C, wz = (y + 0.5 + dy * 0.53) * C;
           if (mapDef.porthole && rr() < 0.5) {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.08, 8, 16), new THREE.MeshLambertMaterial({ color: 0xe0491f })); ring.position.set(wx, 1.7, wz); ring.rotation.y = dx ? Math.PI / 2 : 0; g.add(ring);
-            for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(rbGeo(0.1, 0.18, 0.18, 0.045), new THREE.MeshLambertMaterial({ color: 0xeeeeee })); const a = k * Math.PI / 2 + 0.78; b.position.set(wx + (dx ? 0 : Math.cos(a) * 0.3), 1.7 + Math.sin(a) * 0.3, wz + (dx ? Math.cos(a) * 0.3 : 0)); g.add(b); }
+            g.add(wallKit.ring(wx, wz, dx, dy)); kitSpots.push({ f, wx, wz, dx, dy, k: 'ring' });
           } else {
-            const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10), new THREE.MeshLambertMaterial({ color: 0xb01f1f })); ex.position.set(wx, 0.95, wz); g.add(ex);
-            const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 6), M.dark); nz.position.set(wx, 1.25, wz); g.add(nz);
+            g.add(wallKit.ext(wx, wz, dx, dy)); kitSpots.push({ f, wx, wz, dx, dy, k: 'ext' });
           }
         }
         const pm = rr() > 0.7 ? M.pipeRed : M.pipe, py = 2.6 + rr() * 0.6;
@@ -856,7 +917,7 @@ export function buildWorld(scene, quality) {
   });
   for (const dg of doorMeshes) { const u = dg.userData; mergeStatic(u.slab); mergeStatic(dg, [u.slab, ...dg.children.filter(c => c.userData.rod), ...beaconGroups]); }
   return {
-    zoneWarm, slams, floors, doorMeshes, zoneLights, zoneCenters, spots, hemi, M, box, breakerLamps, lockerMeshes, fixtures: fixtureList,
+    zoneWarm, slams, floors, doorMeshes, zoneLights, zoneCenters, spots, hemi, M, box, breakerLamps, lockerMeshes, kitSpots, fixtures: fixtureList,
     updateLockers(dt) {
       for (const m of lockerMeshes) { const l = m.userData.locker, h = m.userData.hinge; h.rotation.y += ((l.open ? -1.7 : 0) - h.rotation.y) * Math.min(1, dt * 8); }
     },
