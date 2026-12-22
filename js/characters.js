@@ -369,7 +369,15 @@ export function makeHuman(opts = {}) {
   if (kind === 'guard') { const hs = [1.0, 1.04, 0.95, 1.02][idx % 4], ws = [1.0, 1.08, 0.94, 1.12][idx % 4]; root.scale.set(ws, hs, ws); }
   const pelvis = joint(root, 0, 0.98, 0);
   // hips
-  const hips = mesh(lathe('hips2', [[0, -0.11], [0.12, -0.105], [0.162, -0.06], [0.174, 0], [0.168, 0.06], [0.16, 0.1], [0, 0.12]]), M.suit, pelvis); hips.scale.set(1, 1, 0.72);
+  const hips = mesh(G('hips3', () => { // pelvis: flat-fronted below the belt, glutes behind, sides tucking in under the hip bone, a fly seam at the front
+    const g = lathe('hips2raw', [[0, -0.115], [0.12, -0.108], [0.16, -0.06], [0.17, -0.005], [0.166, 0.05], [0.158, 0.1], [0, 0.12]]).clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue; const nz = z / r, ax = Math.abs(x / r);
+      let zz = z * 0.72;
+      if (nz < 0) zz *= 0.84 - 0.06 * Math.max(0, -y / 0.1);                                    // flatter belly
+      else zz *= 1 + 0.16 * Math.pow(nz, 2) * Math.exp(-Math.pow((y + 0.05) / 0.06, 2)) * (1 - 0.6 * Math.pow(ax, 4)) + 0.06 * Math.pow(nz, 6) * Math.exp(-Math.pow((y + 0.05) / 0.05, 2)) * -1; // two glutes with a cleft
+      const xx = x * (1 - 0.06 * Math.exp(-Math.pow((y + 0.07) / 0.05, 2)) * ax);                 // tuck at the sides below the hip bone
+      p.setXYZ(i, xx, y, zz - (nz < 0 ? 0.0025 * Math.exp(-Math.pow(x / 0.004, 2)) * Math.max(0, Math.min(1, (0.02 - y) / 0.04)) : 0)); }
+    g.computeVertexNormals(); return g; }), M.suit, pelvis);
   // duty belt: a flat strap snug round the hips, a buckle, keepers, and squared-off pouches with flaps
   const belt = mesh(lathe('belt2', [[0.1695, -0.024], [0.1745, -0.022], [0.176, 0], [0.1745, 0.022], [0.1695, 0.024]], 36), M.gear, pelvis, 0, 0.06, 0); belt.scale.set(1, 1, 0.74);
   mesh(rbox(0.05, 0.04, 0.012, 0.006), std(0x4a5056, 0.35, 0.75), pelvis, 0, 0.06, -0.131);
@@ -454,7 +462,7 @@ export function makeHuman(opts = {}) {
       const ant = mesh(G('rant', () => new THREE.CylinderGeometry(0.0035, 0.006, 0.085, 8)), M.gear, rg, 0.012, 0.1, 0); mesh(sphere(0.0045, 6, 4), M.gear, ant, 0, 0.044, 0);
       mesh(rbox(0.058, 0.055, 0.036, 0.01), M.vest, rg, 0, -0.03, 0.002); // pouch
     }
-    mesh(G('vestled', () => rbox(0.03, 0.012, 0.01, 0.004)), M.accent, chest, 0.14, 0.17, -0.205);
+    mesh(G('vestled', () => rbox(0.03, 0.012, 0.01, 0.004)), M.accent, chest, 0.06, 0.17, -0.215); // status light, sitting on the bent front plate
     const packM = std(0x2e3b2e, 0.85); packM.normalMap = M.vest.normalMap; packM.normalScale = new THREE.Vector2(0.8, 0.8);
     mesh(G('gpack', () => new THREE.ExtrudeGeometry(roundRectShape(0.24, 0.3, 0.07), { depth: 0.045, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 4, curveSegments: 8 })), packM, chest, 0, 0.02, 0.19);
     for (let k = 0; k < 4; k++) mesh(G('gweb', () => rbox(0.22, 0.013, 0.006, 0.003)), std(0x26321f, 0.9), chest, 0, 0.1 - k * 0.042, 0.283);
