@@ -532,7 +532,7 @@ export function makeHuman(opts = {}) {
         g.computeVertexNormals(); return g; }), M.suit, neck, 0, -0.006, 0.002); col.scale.set(1.04, 1, 0.98); }
   }
   const head = joint(neck, 0, 0.14, 0);
-  let eyes = null, lids = null, opGlow = null;
+  let eyes = null, lids = null, opGlow = null, brows = null, mouth = null;
   if (kind === 'guard') {
     const v = idx % 4;
     const hairHex = [0x1a120c, 0x2a1a10, 0x6a5038, 0x101010][v], hairM = std(hairHex, 0.9);
@@ -543,7 +543,7 @@ export function makeHuman(opts = {}) {
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
     const lashM = std(new THREE.Color(hairHex).lerp(new THREE.Color(0x0a0605), 0.5).getHex(), 0.8), creaseM = std(new THREE.Color(skinTone).multiplyScalar(0.55).getHex(), 0.7);
-    eyes = []; lids = [];
+    eyes = []; lids = []; brows = [];
     for (const s of [-1, 1]) {
       const eye = joint(head, s * 0.037, 0.02, -0.0905);
       mesh(sphere(0.0118, 14, 10), std(0x9c9186, 0.22), eye, 0, 0, 0);
@@ -555,11 +555,18 @@ export function makeHuman(opts = {}) {
       mesh(G('lash', () => { const g = new THREE.TorusGeometry(0.0139, 0.0011, 4, 16, Math.PI * 0.9); g.rotateZ(Math.PI * 0.05); g.rotateX(-Math.PI / 2); return g; }), lashM, lid, 0, 0, 0); // lash line on the lid edge: it rides the blink
       const crease = mesh(G('lidcrease', () => { const g = new THREE.TorusGeometry(0.0152, 0.0012, 4, 14, Math.PI * 0.7); g.rotateZ(Math.PI * 0.15); return g; }), creaseM, head, s * 0.037, 0.0225, -0.093); crease.rotation.x = -0.35; // fold of skin above the eye
       const lower = mesh(G('lidlo', () => new THREE.TorusGeometry(0.0128, 0.0022, 5, 14, Math.PI)), earM, head, s * 0.037, 0.018, -0.094); lower.rotation.z = Math.PI;
-      const brow = mesh(capsule(0.004, 0.024, 5), hairM, head, s * 0.038, 0.041, -0.1); brow.rotation.z = Math.PI / 2 + s * 0.12; brow.rotation.y = s * 0.25;
+      const brow = mesh(capsule(0.004, 0.024, 5), hairM, head, s * 0.038, 0.041, -0.1); brow.rotation.z = Math.PI / 2 + s * 0.12; brow.rotation.y = s * 0.25; brow.userData.base = { s, y: 0.041, x: s * 0.038, rz: brow.rotation.z }; brows.push(brow); // brows move with the face: raised in surprise, drawn down and in when wary
       const ear = joint(head, s * 0.096, 0.004, 0.008); ear.rotation.y = Math.PI / 2; ear.rotation.z = s * 0.08; ear.scale.z = s;
       mesh(earGeo(), earM, ear, 0, 0, 0.002);
       mesh(earRimGeo(), earM, ear, 0, 0, 0.006);
       mesh(sphere(0.008, 8, 6), earM, ear, 0.002, -0.006, 0.002).scale.set(0.8, 1, 0.7); // concha bowl
+    }
+    { // a mouth that opens: dark inside, a hint of upper teeth, and the lower lip dropping with the jaw (closed at rest, the sculpted lips show)
+      const jaw = joint(head, 0, -0.068, -0.0975); // on the mouth line of the sculpt
+      const inside = mesh(G('mouthin', () => { const g = new THREE.SphereGeometry(1, 16, 10); g.scale(0.0165, 0.0085, 0.0025); return g; }), new THREE.MeshStandardMaterial({ color: 0x2a1110, roughness: 0.7 }), jaw, 0, 0, -0.004);
+      const teeth = mesh(G('teeth', () => { const g = new THREE.CylinderGeometry(0.016, 0.016, 0.0035, 18, 1, true, Math.PI * 0.72, Math.PI * 0.56); g.scale(1, 1, 0.2); return g; }), std(0xbdb3a3, 0.4), jaw, 0, 0.0002, -0.0034);
+      const lowLip = mesh(G('lowlip', () => { const g = new THREE.SphereGeometry(1, 18, 8); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + 0.6 * x * x); } g.scale(0.0145, 0.0042, 0.0045); g.computeVertexNormals(); return g; }), std(new THREE.Color(skinTone).multiply(new THREE.Color(0.74, 0.5, 0.48)).getHex(), 0.5), jaw, 0, -0.004, -0.003);
+      mouth = { jaw, inside, teeth, lowLip, open: 0 }; inside.visible = teeth.visible = lowLip.visible = false;
     }
     // hair: short back and sides under the helmet or cap
     // hair is painted and sculpted into the head itself (hairMask), so no shell sticks out under the helmet
@@ -728,7 +735,7 @@ export function makeHuman(opts = {}) {
   // contact shadows: a soft pool under the body and one under each foot, kept flat on the floor
   const blobs = [0, 1, 2].map(k => { const b = new THREE.Mesh(G('blobplane', () => new THREE.PlaneGeometry(1, 1)), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); b.renderOrder = 1; b.castShadow = false; b.matrixAutoUpdate = true; root.add(b); return b; });
   for (const A of arms) { const small = [...A.fingers.flat(), A.thumb, A.thumb2]; for (const j of small) for (const c of j.children) if (c.isMesh) c.castShadow = false; }
-  root.userData = { kind, pelvis, spine, chest, neck, head, legs, arms, torch, lens, halo, eyes, lids, opGlow, idx, blobs, blobK: opts.blobK ?? 1, blinkT: 1 + Math.random() * 3, phase: Math.random() * 6, crouchS: 0, downS: 0, speedS: 0, stunS: 0, alertS: 0, cautS: 0, talkS: 0, dragS: 0, prevChase: false, alertT: 0 };
+  root.userData = { kind, pelvis, spine, chest, neck, head, legs, arms, torch, lens, halo, eyes, lids, brows, mouth, opGlow, idx, blobs, blobK: opts.blobK ?? 1, blinkT: 1 + Math.random() * 3, phase: Math.random() * 6, crouchS: 0, downS: 0, speedS: 0, stunS: 0, alertS: 0, cautS: 0, talkS: 0, dragS: 0, prevChase: false, alertT: 0 };
   return root;
 }
 
@@ -852,6 +859,22 @@ export function animateHuman(m, st, dt) {
     u.lids.forEach(l => { l.rotation.x = 0.36 - shut * 1.05 - wide * 1.2; }); // rest: lid just over the top of the iris; shut: down over the eye
     const ly = Math.sin(t * 0.7 + u.phase) * 0.25 + (st.lookOff || 0) * 0.5, lx = Math.sin(t * 0.43 + u.phase * 2) * 0.08;
     u.eyes.forEach(e => { e.rotation.y = -ly; e.rotation.x = lx; });
+  }
+  if (u.brows) { // raised and arched on a startle or a shock, knitted down and inward while wary or chasing
+    const up = Math.max(u.alertS, u.stunS * 0.8, st.choke ? 0.9 : 0), knit = Math.max(u.cautS, st.chase ? 0.8 : 0) * (1 - up);
+    u.brows.forEach(b => { const B = b.userData.base; b.position.y = B.y + up * 0.0065 - knit * 0.0035; b.position.x = B.x - B.s * knit * 0.003; b.rotation.z = B.rz + B.s * (knit * 0.22 - up * 0.1); });
+  }
+  if (u.mouth) { // the jaw drops to talk on the radio, shout on a sighting, pant on a run, gasp in a chokehold, hang slack when out cold
+    const M = u.mouth; let want = 0.12 * run;
+    if (st.talk) want = 0.18 + 0.32 * Math.max(0, Math.sin(t * 11 + Math.sin(t * 3.7) * 2));
+    if (u.alertS > 0.1) want = Math.max(want, 0.85 * u.alertS);
+    if (st.chase && Math.sin(t * 1.3 + u.phase) > 0.75) want = Math.max(want, 0.6); // shouting now and then
+    if (st.stun) want = 0.3 + Math.sin(t * 31) * 0.1;
+    if (st.choke) want = 0.75 + Math.sin(t * 9) * 0.2;
+    if (st.down) want = 0.18;
+    M.open += (want - M.open) * Math.min(1, dt * 14);
+    const o = M.open, show = o > 0.04; M.inside.visible = M.teeth.visible = M.lowLip.visible = show;
+    if (show) { M.inside.scale.set(0.8 + 0.2 * o, 0.8 * o, 1); M.inside.position.y = 0.0005 - 0.0058 * o; M.lowLip.position.y = -0.0015 - o * 0.0122; M.lowLip.position.z = -0.003 - o * 0.0015; M.teeth.visible = o > 0.25; }
   }
   // takedown: crumple, then lie still on the floor with arms bound behind
   const d = u.downS;
