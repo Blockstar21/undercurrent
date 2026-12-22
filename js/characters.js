@@ -215,6 +215,24 @@ const bootGeo = () => G('bootupper', () => {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); return g;
 });
 // Rounded block for straps, pockets, buckles and treads: a beveled extrusion, never a sharp box.
+
+// A soft-sided pack: a pillow of cloth flat against the back, fuller low down where the load settles, a little
+// narrower at the top, with seams that come from the shape, not a box with rounded edges.
+const packPt = (W, H, D, u, a, out = 1) => {
+  const c = Math.sqrt(Math.max(0, 1 - u * u)), x = Math.cos(a) * c, z = Math.sin(a) * c, sp = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+  const t = (1 - u) / 2; // 0 top, 1 bottom
+  const px = sp(x, 0.45) * W / 2 * (0.86 + 0.14 * t) * out, py = sp(u, 0.5) * H / 2 * (u > 0 ? out : 1);
+  const pz = z < 0 ? z * D * 0.12 : sp(z, 0.62) * D * (0.72 + 0.34 * t) * (1 - 0.12 * Math.exp(-((x / 0.35) ** 2)) * (1 - t)) * out; // slight dip in the upper middle where the lid strap pulls
+  return new THREE.Vector3(px, py, pz);
+};
+const packGeo = (key, W, H, D, cap = 1) => G(key, () => {
+  const g = new THREE.SphereGeometry(1, 36, 26, 0, Math.PI * 2, 0, Math.PI * cap), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x); const q = packPt(W, H, D, v.y, a, cap < 1 ? 1.045 : 1); p.setXYZ(i, q.x, q.y, q.z); }
+  g.computeVertexNormals(); return g; });
+// a strap that wraps round the front and sides of the pack at height u
+const packStrap = (key, W, H, D, u, r = 0.0045) => G(key, () => {
+  const pts = []; for (let k = 0; k <= 40; k++) { const a = -0.15 + (Math.PI + 0.3) * k / 40; pts.push(packPt(W, H, D, u, a, 1.03)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, r, 5); });
 const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
   const bv = Math.min(r, d * 0.4, w * 0.3, h * 0.3), sh = roundRectShape(Math.max(0.001, w - bv * 2), Math.max(0.001, h - bv * 2), Math.min(r, (w - bv * 2) * 0.45, (h - bv * 2) * 0.45));
   const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.0005, d - bv * 2), bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 2, curveSegments: 4 });
@@ -478,9 +496,13 @@ export function makeHuman(opts = {}) {
     }
     mesh(G('vestled', () => rbox(0.03, 0.012, 0.01, 0.004)), M.accent, chest, 0.06, 0.17, -0.215); // status light, sitting on the bent front plate
     const packM = std(0x2e3b2e, 0.85); packM.normalMap = M.vest.normalMap; packM.normalScale = new THREE.Vector2(0.8, 0.8);
-    mesh(G('gpack', () => new THREE.ExtrudeGeometry(roundRectShape(0.24, 0.3, 0.07), { depth: 0.045, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 4, curveSegments: 8 })), packM, chest, 0, 0.02, 0.19);
-    for (let k = 0; k < 4; k++) mesh(G('gweb', () => rbox(0.22, 0.013, 0.006, 0.003)), std(0x26321f, 0.9), chest, 0, 0.1 - k * 0.042, 0.283);
-    const handle = mesh(G('ghandle', () => new THREE.TorusGeometry(0.035, 0.007, 5, 12, Math.PI)), M.gear, chest, 0, 0.17, 0.23);
+    { // soft pack: a cloth pillow with a top lid, two compression straps round it and a drag handle on top
+      const PW = 0.27, PH = 0.33, PD = 0.1, pk = joint(chest, 0, 0.02, 0.175);
+      mesh(packGeo('gpack2', PW, PH, PD), packM, pk, 0, 0, 0);
+      mesh(packGeo('gpacklid', PW, PH, PD, 0.2), packM, pk, 0, 0.004, 0);
+      for (const u of [0.18, -0.42]) mesh(packStrap('gpstrap' + u, PW, PH, PD, u), std(0x26321f, 0.9), pk, 0, 0, 0);
+      const handle = mesh(G('ghandle', () => new THREE.TorusGeometry(0.035, 0.007, 5, 12, Math.PI)), M.gear, pk, 0, PH / 2 - 0.002, 0.03);
+    }
     const pant = mesh(G('gpant', () => new THREE.CylinderGeometry(0.004, 0.007, 0.22, 6)), M.gear, chest, 0.1, 0.24, 0.22); pant.rotation.z = -0.12;
     const tape = mesh(G('tape', () => new THREE.PlaneGeometry(0.1, 0.025)), std(0xe8e4d8, 0.8), chest, 0.085, 0.0, -0.2); tape.rotation.y = Math.PI + 0.18;
   } else {
@@ -507,9 +529,12 @@ export function makeHuman(opts = {}) {
         d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
       const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }) }), chest, 0, 0.13, -0.1925); scr.rotation.y = Math.PI;
     
-    const pack = mesh(G('oppack', () => { const g = new THREE.ExtrudeGeometry(roundRectShape(0.22, 0.28, 0.08), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 5, curveSegments: 8 }); return g; }), M.vest, chest, 0, 0.03, 0.15);
-    for (let k = 0; k < 3; k++) mesh(G('opweb', () => rbox(0.2, 0.014, 0.008, 0.003)), M.gear, chest, 0, 0.12 - k * 0.045, 0.232);
-    for (const sd of [-1, 1]) { const cs = mesh(G('opcomp', () => { const g = rbox(0.09, 0.26, 0.012, 0.014).clone(); g.rotateY(Math.PI / 2); return g; }), M.gear, chest, sd * 0.128, 0.03, 0.185); }
+    { // slim assault pack: a cloth pillow hugging the back, a lid over the top and three straps cinching it
+      const PW = 0.25, PH = 0.31, PD = 0.095, pk = joint(chest, 0, 0.03, 0.13);
+      mesh(packGeo('oppack2', PW, PH, PD), M.vest, pk, 0, 0, 0);
+      mesh(packGeo('oppacklid', PW, PH, PD, 0.2), M.vest, pk, 0, 0.004, 0);
+      for (const u of [0.3, 0.02, -0.3]) mesh(packStrap('opstrap' + u, PW, PH, PD, u, 0.004), M.gear, pk, 0, 0, 0);
+    }
     const spool = mesh(lathe('opspool', [[0.045, -0.03], [0.05, -0.03], [0.05, -0.022], [0.035, -0.02], [0.035, 0.02], [0.05, 0.022], [0.05, 0.03], [0.045, 0.03]], 20), std(0x3a4046, 0.4, 0.5), chest, 0, -0.06, 0.245); spool.rotation.z = Math.PI / 2;
     mesh(G('opwire', () => new THREE.CylinderGeometry(0.036, 0.036, 0.038, 18)), std(0x8a5a2a, 0.5, 0.6), chest, 0, -0.06, 0.245).rotation.z = Math.PI / 2;
     const tool = mesh(capsule(0.018, 0.16, 8), std(0x3a4046, 0.35, 0.7), chest, 0.13, 0.04, 0.23); tool.rotation.z = 0.5;
