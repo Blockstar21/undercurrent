@@ -494,15 +494,18 @@ export function makeHuman(opts = {}) {
     const earM = std(new THREE.Color(skinTone).multiplyScalar(0.74).getHex(), 0.62);
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
+    const lashM = std(new THREE.Color(hairHex).lerp(new THREE.Color(0x0a0605), 0.5).getHex(), 0.8), creaseM = std(new THREE.Color(skinTone).multiplyScalar(0.55).getHex(), 0.7);
     eyes = []; lids = [];
     for (const s of [-1, 1]) {
       const eye = joint(head, s * 0.037, 0.02, -0.0905);
       mesh(sphere(0.0118, 14, 10), std(0x9c9186, 0.22), eye, 0, 0, 0);
-      const iris = mesh(G('iris', () => new THREE.CircleGeometry(0.0068, 16)), std(irisC, 0.3), eye, 0, 0, -0.0122); iris.rotation.y = Math.PI;
-      const pup = mesh(G('pupil', () => new THREE.CircleGeometry(0.0032, 12)), new THREE.MeshBasicMaterial({ color: 0x050505 }), eye, 0, 0, -0.0124); pup.rotation.y = Math.PI;
+      const iris = mesh(G('iris', () => new THREE.CircleGeometry(0.0074, 18)), std(irisC, 0.3), eye, 0, 0, -0.0122); iris.rotation.y = Math.PI;
+      const pup = mesh(G('pupil', () => new THREE.CircleGeometry(0.0031, 12)), new THREE.MeshBasicMaterial({ color: 0x050505 }), eye, 0, 0, -0.0124); pup.rotation.y = Math.PI;
       const glint = mesh(G('glint', () => new THREE.CircleGeometry(0.0012, 6)), new THREE.MeshBasicMaterial({ color: 0xffffff }), eye, 0.003, 0.003, -0.0126); glint.rotation.y = Math.PI;
       eyes.push(eye);
       const lid = joint(head, s * 0.037, 0.02, -0.0905); mesh(G('lid', () => new THREE.SphereGeometry(0.0138, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)), earM, lid, 0, 0, 0); lids.push(lid);
+      mesh(G('lash', () => { const g = new THREE.TorusGeometry(0.0139, 0.0011, 4, 16, Math.PI * 0.9); g.rotateZ(Math.PI * 0.05); g.rotateX(-Math.PI / 2); return g; }), lashM, lid, 0, 0, 0); // lash line on the lid edge: it rides the blink
+      const crease = mesh(G('lidcrease', () => { const g = new THREE.TorusGeometry(0.0152, 0.0012, 4, 14, Math.PI * 0.7); g.rotateZ(Math.PI * 0.15); return g; }), creaseM, head, s * 0.037, 0.0225, -0.093); crease.rotation.x = -0.35; // fold of skin above the eye
       const lower = mesh(G('lidlo', () => new THREE.TorusGeometry(0.0128, 0.0022, 5, 14, Math.PI)), earM, head, s * 0.037, 0.018, -0.094); lower.rotation.z = Math.PI;
       const brow = mesh(capsule(0.004, 0.024, 5), hairM, head, s * 0.038, 0.041, -0.1); brow.rotation.z = Math.PI / 2 + s * 0.12; brow.rotation.y = s * 0.25;
       const ear = joint(head, s * 0.096, 0.004, 0.008); ear.rotation.y = Math.PI / 2; ear.rotation.z = s * 0.08; ear.scale.z = s;
