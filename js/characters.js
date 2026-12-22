@@ -661,9 +661,14 @@ export function makeHuman(opts = {}) {
         if (back) zz += 0.0025 * Math.exp(-(((y + 0.85) / 0.15) ** 2)) * z;                                       // knuckle ridge
         p.setXYZ(i, x * w, y * 0.047, zz); }
       g.computeVertexNormals(); return g; }), M.glove, wrist, 0, -0.05, 0);
-    { const strap = mesh(G('gstrap', () => new THREE.TorusGeometry(0.0425, 0.004, 5, 20)), M.gear, wrist, 0, -0.012, 0); strap.rotation.x = Math.PI / 2;
-      mesh(rbox(0.018, 0.012, 0.004, 0.003), M.gear, wrist, s * 0.033, -0.012, 0.03).rotation.y = s * 0.8; } // velcro tab
-    mesh(G('gcuff', () => new THREE.CylinderGeometry(0.036, 0.04, 0.035, 14)), M.glove, wrist, 0, -0.005, 0);
+    { const strap = mesh(G('gstrap2', () => new THREE.TorusGeometry(0.0375, 0.0035, 5, 22)), M.gear, wrist, 0, -0.012, 0); strap.rotation.x = Math.PI / 2;
+      mesh(rbox(0.018, 0.012, 0.004, 0.003), M.gear, wrist, s * 0.0275, -0.012, 0.0265).rotation.y = s * 0.8; } // velcro tab
+    mesh(G('gcuff2', () => { // glove gauntlet: flares open toward the sleeve, ribbed knit at the rim, soft creases where it bends at the wrist
+      const g = new THREE.LatheGeometry([[0.032, -0.026], [0.0345, -0.01], [0.0375, 0.005], [0.0395, 0.014], [0.0385, 0.019], [0.035, 0.0185]].map(([r, y]) => new THREE.Vector2(r, y)), 28), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-4) continue; const a = Math.atan2(x, z);
+        const rib = y > 0.006 ? 0.0009 * Math.sin(a * 22) : 0, crease = y < 0 ? 0.0012 * Math.sin(y * 420 + a * 1.5) * Math.max(0, Math.cos(a)) : 0;
+        p.setX(i, x * (1 + (rib + crease) / r)); p.setZ(i, z * (1 + (rib + crease) / r) * 0.9); }
+      g.computeVertexNormals(); return g; }), M.glove, wrist, 0, -0.005, 0);
     const fingers = [];
     const flen = [0.036, 0.042, 0.039, 0.03];
     for (let k = 0; k < 4; k++) {
