@@ -551,11 +551,22 @@ export function makeHuman(opts = {}) {
     // eye band of skin seen around the goggles
     const band = mesh(G('opband', () => new THREE.SphereGeometry(0.1035, 28, 6, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.4, Math.PI * 0.11)), std(0x6e4c3a, 0.6), head, 0, 0.0, 0.0); band.rotation.y = Math.PI / 2 + Math.PI; band.scale.set(0.9, 1.1, 1.0);
     // hood: open-faced shell, peaked at the brow, with a fold down the back onto the shoulders
-    const hood = mesh(G('ophood', () => { const g = new THREE.SphereGeometry(0.138, 30, 18, Math.PI * 0.34 - Math.PI / 2, Math.PI * 1.32, 0, Math.PI * 0.78); return g; }), M.suit, head, 0, 0.028, 0.012); hood.scale.set(0.96, 1.1, 1.05);
+    const hood = mesh(G('ophood2', () => { // loose cloth: a bag of fabric hanging off the back of the head, soft vertical folds, the lower edge flaring onto the shoulders
+      const g = new THREE.SphereGeometry(0.138, 36, 22, Math.PI * 0.34 - Math.PI / 2, Math.PI * 1.32, 0, Math.PI * 0.78), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, y, z), nx = x / r, ny = y / r, nz = z / r, back = Math.max(0, nz), a = Math.atan2(nx, nz);
+        const bag = 0.13 * back * back * Math.exp(-Math.pow((ny - 0.15) / 0.45, 2));
+        const folds = 0.03 * Math.pow(back, 0.7) * Math.sin(a * 6 + 0.4) * Math.max(0, 0.6 - ny) + 0.015 * Math.sin(a * 11 + 1.3) * Math.max(0, -ny);
+        const flare = 0.14 * Math.max(0, -ny - 0.45);
+        const k = 1 + bag + folds + flare; p.setXYZ(i, x * k, y * k - 0.012 * back * Math.max(0, ny), z * k + 0.01 * bag); }
+      g.computeVertexNormals(); return g; }), M.suit, head, 0, 0.028, 0.012); hood.scale.set(0.96, 1.1, 1.05);
     hood.material = std(0x1d2226, 0.92); hood.material.normalMap = fabricNormal(); hood.material.side = THREE.DoubleSide;
     const rim = mesh(G('ophoodrim', () => new THREE.TorusGeometry(0.12, 0.009, 8, 30, Math.PI * 1.1)), hood.material, head, 0, 0.012, -0.088); rim.rotation.z = -Math.PI * 0.05; rim.scale.set(0.9, 1.12, 0.5);
-    const drape = mesh(lathe('opdrape', [[0.05, 0.0], [0.11, -0.03], [0.15, -0.09], [0.17, -0.15], [0.16, -0.17]], 22), hood.material, head, 0, -0.06, 0.035); drape.scale.set(1.05, 1, 0.85);
-    for (const k of [0, 1, 2]) { const fold = mesh(G('opfold', () => new THREE.TorusGeometry(0.135, 0.006, 5, 22, Math.PI * 0.7)), hood.material, head, 0, 0.09 - k * 0.055, 0.03 + k * 0.012); fold.rotation.set(Math.PI / 2 - 0.25, 0, Math.PI * 0.15); fold.scale.set(1, 1.05 + k * 0.05, 1); }
+    const drape = mesh(G('opdrape2', () => { // cowl: open at the throat, lying over the shoulders in loose folds
+      const prof = [[0.06, 0.0], [0.11, -0.03], [0.15, -0.085], [0.175, -0.14], [0.17, -0.165]], pts = prof.map(([r, y]) => new THREE.Vector2(r, y));
+      const g = new THREE.LatheGeometry(pts, 32, Math.PI + 0.5, Math.PI * 2 - 1.0), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(x, z), t = Math.min(1, -y / 0.165);
+        const k = 1 + t * (0.05 * Math.sin(a * 7 + 0.3) + 0.025 * Math.sin(a * 13)); q.setX(i, x * k); q.setZ(i, z * k); q.setY(i, y - t * 0.01 * Math.cos(a * 7 + 0.3)); }
+      g.computeVertexNormals(); return g; }), hood.material, head, 0, -0.06, 0.035); drape.scale.set(1.05, 1, 0.85);
     // rebreather half-mask over nose and mouth
     const maskM = std(0x23282d, 0.45, 0.25);
     const mask = mesh(G('opmask', () => { const g = new THREE.SphereGeometry(0.075, 24, 14, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.28, Math.PI * 0.5); g.rotateY(Math.PI / 2 + Math.PI); return g; }), maskM, head, 0, -0.048, -0.012); mask.scale.set(1.0, 0.95, 1.18); mask.material = maskM.clone(); mask.material.side = THREE.DoubleSide;
@@ -608,7 +619,7 @@ export function makeHuman(opts = {}) {
     mesh(limbShaped('forearm', [[0, 0.046], [0.22, 0.052], [0.75, 0.039], [1, 0.035]], 0.27, 1.08, 0.9, (t, f, b, sd) => 0.07 * f * bump(t, 0.25, 0.2) + 0.05 * b * bump(t, 0.08, 0.1) + 0.04 * sd * bump(t, 0.25, 0.22)), M.suit, elbow, 0, 0, 0); // muscle near the elbow, flatter at the wrist
     if (kind !== 'guard') { // forearm guard on the outside of each arm, and an elbow cap
       mesh(G('opfore' + s, () => new THREE.CylinderGeometry(0.059, 0.048, 0.15, 12, 3, true, (s > 0 ? Math.PI / 2 : Math.PI * 1.5) - 0.8, 1.6)), opArmorM(M), elbow, 0, -0.125, 0);
-      const ec = mesh(G('opelbow', () => new THREE.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)), opArmorM(M), elbow, 0, 0.0, 0.012); ec.rotation.x = Math.PI / 2; ec.scale.set(1, 1, 0.8);
+      const ec = mesh(G('opelbow', () => new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)), opArmorM(M), elbow, 0, 0.0, 0.006); ec.rotation.x = Math.PI / 2; ec.scale.set(0.85, 0.95, 0.55); // low moulded cap, not a ball
     }
     mesh(blouseGeo(), M.suit, elbow, 0, -0.215, 0).scale.set(0.78, 0.8, 0.72); // sleeve end gathered over the glove cuff
     mesh(G('elbowfold', () => { const g = new THREE.TorusGeometry(0.046, 0.007, 5, 14, Math.PI * 0.9); g.rotateX(Math.PI / 2); g.rotateY(-Math.PI * 0.05); return g; }), M.suit, elbow, 0, -0.03, 0.004).scale.set(1.05, 1, 0.95); // cloth bunching in the crook of the elbow
