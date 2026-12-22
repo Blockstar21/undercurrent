@@ -72,7 +72,11 @@ const headGeo = (variant) => G('head' + variant, () => {
 // Paint the face onto the head's sphere UVs: skin tone with blush, darker sockets, brows, lips,
 // shading under the nose and jaw, and stubble or beard shadow. Same landmarks as the sculpt.
 const faceTex = (variant, skin, hair, beard) => G('facetex' + variant + skin + '-' + hair, () => {
-  const Wt = 256, Ht = 128, data = new Uint8Array(Wt * Ht * 4), sk = new THREE.Color(skin), hc = new THREE.Color(hair);
+  const Wt = 256, Ht = 128, data = new Uint8Array(Wt * Ht * 4);
+  // the texture is read as sRGB, so paint in sRGB values; the base tone is the same 0.78 shade (in linear light)
+  // as the neck, ears and lids, so the face no longer reads as a darker, redder mask on a paler neck
+  const srgb = (c) => { const o = { r: 0, g: 0, b: 0 }; c.getRGB(o, THREE.SRGBColorSpace); return o; };
+  const sk = srgb(new THREE.Color(skin).multiplyScalar(0.78)), hc = srgb(new THREE.Color(hair));
   const e = (a, b) => Math.exp(-(a * a + b * b)), lerp = (a, b, t) => a + (b - a) * t;
   let s = 7 + variant * 13; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   for (let j = 0; j < Ht; j++) for (let i = 0; i < Wt; i++) {
@@ -87,12 +91,13 @@ const faceTex = (variant, skin, hair, beard) => G('facetex' + variant + skin + '
     const lip = e(nx / 0.27, (ny + 0.53) / 0.065) * front;
     r = lerp(r, sk.r * 0.78 + 0.08, lip * 0.85); g = lerp(g, sk.g * 0.6, lip * 0.85); b = lerp(b, sk.b * 0.62, lip * 0.85);
     const mouth = e(nx / 0.24, (ny + 0.525) / 0.012) * front; r *= 1 - mouth * 0.6; g *= 1 - mouth * 0.6; b *= 1 - mouth * 0.6;
-    const nost = (e((nx - 0.07) / 0.035, (ny + 0.36) / 0.025) + e((nx + 0.07) / 0.035, (ny + 0.36) / 0.025)) * front; r *= 1 - nost * 0.7; g *= 1 - nost * 0.7; b *= 1 - nost * 0.7;
-    const under = Math.max(0, Math.min(1, (-ny - 0.72) * 4)) * 0.45 + e(nx / 0.2, (ny + 0.41) / 0.04) * front * 0.25; r *= 1 - under; g *= 1 - under; b *= 1 - under;
+    const nost = (e((nx - 0.058) / 0.024, (ny + 0.365) / 0.016) + e((nx + 0.058) / 0.024, (ny + 0.365) / 0.016)) * front; r *= 1 - nost * 0.5; g *= 1 - nost * 0.52; b *= 1 - nost * 0.5;
+    const under = Math.max(0, Math.min(1, (-ny - 0.72) * 4)) * 0.45 + e(nx / 0.16, (ny + 0.41) / 0.035) * front * 0.1; r *= 1 - under; g *= 1 - under; b *= 1 - under;
     const brow = (e((nx - 0.33) / 0.17, (ny - 0.33) / 0.04) + e((nx + 0.33) / 0.17, (ny - 0.33) / 0.04)) * front;
     r = lerp(r, hc.r, brow * 0.9); g = lerp(g, hc.g, brow * 0.9); b = lerp(b, hc.b, brow * 0.9);
     const jawArea = Math.max(0, Math.min(1, (-ny - 0.25) * 3)) * (1 - lip) * Math.min(1, front * 2 + Math.max(0, Math.abs(nx) - 0.5));
-    const sb = beard === 'beard' ? jawArea * 0.92 * (0.75 + rnd() * 0.25) : beard === 'stubble' ? jawArea * 0.35 * (0.6 + rnd() * 0.4) : 0;
+    const lipTop = 1 - 0.75 * e(nx / 0.18, (ny + 0.43) / 0.06) * front; // stubble thins on the upper lip so it doesn't read as a painted moustache
+    const sb = beard === 'beard' ? jawArea * 0.92 * (0.75 + rnd() * 0.25) : beard === 'stubble' ? jawArea * lipTop * 0.3 * (0.6 + rnd() * 0.4) : 0;
     r = lerp(r, hc.r, sb); g = lerp(g, hc.g, sb); b = lerp(b, hc.b, sb);
     { const hm = hairMask(nx, ny, nz, variant); if (hm > 0) {                              // short hair: strands running back, scalp showing through at the edges
       const col = Math.sin(i * 12.9898 + variant * 7.1) * 43758.5453, cv = col - Math.floor(col), strand = 0.6 + 0.55 * cv + (rnd() - 0.5) * 0.25; // a fixed shade per strand column, a little grain along it
@@ -483,10 +488,10 @@ export function makeHuman(opts = {}) {
   if (kind === 'guard') {
     const v = idx % 4;
     const hairHex = [0x1a120c, 0x2a1a10, 0x6a5038, 0x101010][v], hairM = std(hairHex, 0.9);
-    const faceM = new THREE.MeshStandardMaterial({ map: faceTex(v, skinTone, hairHex, v === 3 ? 'beard' : v === 1 ? 'none' : 'stubble'), roughness: 0.52, normalMap: skinNormal(v), normalScale: new THREE.Vector2(0.3, 0.3), emissive: new THREE.Color(skinTone).multiplyScalar(0.035) });
+    const faceM = new THREE.MeshStandardMaterial({ map: faceTex(v, skinTone, hairHex, v === 3 ? 'beard' : v === 1 ? 'none' : 'stubble'), roughness: 0.52, normalMap: skinNormal(v), normalScale: new THREE.Vector2(0.3, 0.3), emissive: new THREE.Color(skinTone).multiplyScalar(0.03) });
     mesh(headGeo(v), faceM, head, 0, 0.0, 0);
     const lipM = std(new THREE.Color(skinTone).multiplyScalar(0.72).getHex(), 0.55);
-    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.7).getHex(), 0.62);
+    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.74).getHex(), 0.62);
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
     eyes = []; lids = [];
@@ -507,7 +512,12 @@ export function makeHuman(opts = {}) {
     }
     // hair: short back and sides under the helmet or cap
     // hair is painted and sculpted into the head itself (hairMask), so no shell sticks out under the helmet
-    if (v === 1) { const mus = mesh(capsule(0.008, 0.04, 6), hairM, head, 0, -0.049, -0.104); mus.rotation.z = Math.PI / 2; }
+    if (v === 1) { // moustache: a soft brush that follows the curve of the upper lip and droops a little at the corners, with a parting under the nose
+      mesh(G('moustache', () => { const g = new THREE.SphereGeometry(1, 24, 10), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i) * 0.027, y = p.getY(i), z = p.getZ(i), ax = Math.abs(x);
+          const th = 0.0065 * (1 - Math.pow(ax / 0.027, 2.2)) + 0.0012, part = 1 - 0.35 * Math.exp(-Math.pow(x / 0.0035, 2));
+          p.setXYZ(i, x, y * th * part - 9 * x * x + (y > 0 ? 0.001 : 0), z * 0.0055 + 22 * x * x); }
+        g.computeVertexNormals(); return g; }), hairM, head, 0, -0.048, -0.1095); }
     if (v === 3) { const beard = mesh(G('beard', () => new THREE.SphereGeometry(0.1, 24, 14, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.5, Math.PI * 0.42)), hairM, head, 0, 0.0, 0.0); beard.rotation.y = Math.PI / 2 + Math.PI; beard.scale.set(0.92, 1.12, 1.0); }
     if (false) { const stub = mesh(G('stubble', () => new THREE.SphereGeometry(0.1165, 24, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.55, Math.PI * 0.3)), std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.9, 0, { transparent: true, opacity: 0.45 }), head, 0, 0.0, 0.0); stub.rotation.y = Math.PI / 2 + Math.PI; stub.scale.set(0.87, 1.13, 1.03); }
     if (idx % 4 === 2) { // ball cap
