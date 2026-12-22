@@ -222,6 +222,20 @@ const rbox = (w, h, d, r = 0.004) => G('rbox' + [w, h, d, r].join('_'), () => {
 });
 const flapGeo = (w, h, d) => { const g = rbox(w, d, h, Math.min(0.008, h * 0.4)).clone(); g.rotateX(Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = Math.max(0, (-z / (d / 2))); p.setY(i, p.getY(i) - 0.012 * t * t); } g.computeVertexNormals(); return g; }; // pouch flap: rounded, its front edge folding down over the pouch
 function roundRectShape(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+// Gloved finger segment: a capsule that tapers toward the tip, flatter on the back than the palm side, with a
+// padded pad underneath (-z, where fingers curl), a ridge of glove fabric bunching at the joint end, and on the
+// last segment a fuller rounded fingertip.
+function fingerSeg(r, L, tip) {
+  const g = new THREE.CapsuleGeometry(r, L, 4, 10), p = g.attributes.position, h = L / 2 + r;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = (h - y) / (2 * h); // 0 at the joint end, 1 at the far end
+    let k = 1 - 0.14 * t;
+    if (tip) k *= 1 + 0.08 * Math.exp(-Math.pow((t - 0.78) / 0.14, 2));
+    let zz = z * k * (z > 0 ? 0.82 : 1.05);
+    if (z < 0) zz -= 0.0018 * Math.exp(-Math.pow((t - (tip ? 0.7 : 0.5)) / 0.2, 2)) * (-z / r);
+    const ridge = 1 + 0.07 * Math.exp(-Math.pow((t - 0.12) / 0.05, 2));
+    p.setXYZ(i, x * k * ridge, y, zz * ridge); }
+  g.computeVertexNormals(); return g;
+}
 // Limb with a real silhouette: a lathe whose radius follows a profile from the joint down, so a thigh
 // swells then tapers into the knee, a calf bulges, a forearm narrows to the wrist. Ends are rounded.
 function limb(key, profile, len, sx = 1, sz = 1) {
@@ -676,14 +690,14 @@ export function makeHuman(opts = {}) {
       mesh(sphere(0.0105, 8, 6), M.glove, parent, 0, 0, 0); // knuckle
       for (let j = 0; j < 3; j++) {
         const L = flen[k] * [0.5, 0.32, 0.26][j];
-        mesh(G('fseg' + k + j, () => new THREE.CapsuleGeometry(0.0095 - j * 0.0012, L, 3, 8)), M.glove, parent, 0, -L / 2 - 0.004, 0);
+        mesh(G('fseg2' + k + j, () => fingerSeg(0.0095 - j * 0.0012, L, j === 2)), M.glove, parent, 0, -L / 2 - 0.004, 0);
         if (j < 2) { parent = joint(parent, 0, -L - 0.006, 0); segs.push(parent); }
       }
       fingers.push(segs);
     }
     const thumb = joint(wrist, s * -0.038, -0.045, -0.014); thumb.rotation.z = s * 0.7; thumb.rotation.y = s * 0.5;
-    mesh(G('thumb1', () => new THREE.CapsuleGeometry(0.011, 0.024, 3, 8)), M.glove, thumb, 0, -0.016, 0);
-    const thumb2 = joint(thumb, 0, -0.034, 0); mesh(G('thumb2', () => new THREE.CapsuleGeometry(0.0098, 0.018, 3, 8)), M.glove, thumb2, 0, -0.012, 0);
+    mesh(G('thumb1b', () => fingerSeg(0.011, 0.024, false)), M.glove, thumb, 0, -0.016, 0);
+    const thumb2 = joint(thumb, 0, -0.034, 0); mesh(G('thumb2b', () => fingerSeg(0.0098, 0.018, true)), M.glove, thumb2, 0, -0.012, 0);
     let cuffs = null;
     if (kind === 'guard') { cuffs = mesh(G('zipcuff', () => new THREE.TorusGeometry(0.038, 0.0045, 5, 16)), std(0xd8d8d0, 0.5), wrist, 0, -0.02, 0); cuffs.rotation.x = Math.PI / 2; cuffs.visible = false; }
     return { shoulder, elbow, wrist, fingers, thumb, thumb2, cuffs, curl: 0.3 };
