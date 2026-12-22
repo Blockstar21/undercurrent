@@ -396,6 +396,12 @@ export function makeHuman(opts = {}) {
     boot: std(0x0b0c0e, 0.6), glove: std(0x111315, 0.7), helmet: std(0x15181c, 0.5, 0.2),
     refl: std(0x15181c, 0.8), accent: new THREE.MeshBasicMaterial({ color: 0x55ff77 }),
   };
+  { // cloth catches the light at grazing angles (a soft sheen along the edges of sleeves, legs and shoulders), so a
+    // uniform reads as fabric, and the Operator's black suit reads as a body in the light instead of a flat cut-out
+    const base = M.suit.color.clone(), op = kind !== 'guard';
+    M.suit = new THREE.MeshPhysicalMaterial({ color: op ? 0x12161a : base, roughness: op ? 0.88 : 0.86, metalness: 0,
+      sheen: op ? 1 : 0.3, sheenRoughness: op ? 0.45 : 0.55, sheenColor: op ? new THREE.Color(0x2c3846) : base.clone().multiplyScalar(0.55) });
+  }
   M.suit.normalMap = clothNormal(); M.suit.normalScale = new THREE.Vector2(0.7, 0.7); M.vest.normalMap = fabricNormal(); M.vest.normalScale = new THREE.Vector2(0.8, 0.8);
   const root = new THREE.Group();
   if (kind === 'guard') { const hs = [1.0, 1.04, 0.95, 1.02][idx % 4], ws = [1.0, 1.08, 0.94, 1.12][idx % 4]; root.scale.set(ws, hs, ws); }
