@@ -826,10 +826,10 @@ export function animateHuman(m, st, dt) {
   // arms: counter swing from the shoulder, elbow follows through, pumping when running
   u.arms.forEach((A, i) => {
     const p = i ? ph : ph + Math.PI, sa = Math.sin(p);
-    A.shoulder.rotation.x = sa * (0.35 + 0.55 * run) * walk - c * 0.2 - lean * 0.6;
-    A.shoulder.rotation.z = (i ? -1 : 1) * (0.08 + 0.06 * run + 0.02 * (1 - walk));
+    A.shoulder.rotation.x = sa * (0.35 + 0.55 * run) * walk * (1 - 0.45 * c) - c * 0.62 - lean * 0.6; // crouched: arms come forward for balance, the swing shortens
+    A.shoulder.rotation.z = (i ? -1 : 1) * (0.08 + 0.06 * run + 0.02 * (1 - walk) + 0.14 * c);
     A.shoulder.rotation.y = (i ? 1 : -1) * 0.1 * run;
-    A.elbow.rotation.x = -(0.22 + 1.2 * run + 0.12 * walk + Math.max(0, -sa) * 0.25 * walk * (1 - run));
+    A.elbow.rotation.x = -(0.22 + 1.2 * run + 0.12 * walk + Math.max(0, -sa) * 0.25 * walk * (1 - run) + 0.85 * c * (1 - run)); // elbows bent, forearms reaching ahead over the knees
     A.wrist.rotation.x = -0.1 - Math.max(0, sa) * 0.15 * walk;
     A.wrist.rotation.z = (i ? 1 : -1) * 0.08; A.elbow.rotation.y = 0;
   });
