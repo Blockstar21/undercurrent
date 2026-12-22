@@ -482,7 +482,21 @@ export function makeHuman(opts = {}) {
   }
   // neck + head
   const neck = joint(chest, 0, 0.3, 0);
-  mesh(capsule(0.055, 0.05), M.skin, neck, 0, 0.03, 0);
+  { // neck: wider at the base where it meets the collar, two neck muscles running up from the collarbones, an
+    // Adam's apple on guards, and darker skin (the jaw shades it), so it doesn't read as a pale peg under the face
+    const ng = mesh(G('neck2', () => { const g = new THREE.CylinderGeometry(1, 1, 1, 24, 10), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) + 0.5, z = p.getZ(i), a = Math.atan2(x, -z);
+        const r = 0.05 + 0.012 * Math.pow(1 - y, 2) + 0.006 * Math.exp(-Math.pow((Math.abs(a) - 0.75) / 0.3, 2)) * (1 - y * 0.6); // base flare + neck muscles
+        const apple = kind === 'guard' ? 0.007 * Math.exp(-Math.pow(a / 0.25, 2) - Math.pow((y - 0.55) / 0.15, 2)) : 0;
+        p.setXYZ(i, x * (r + apple), (y - 0.5) * 0.12, z * (r + apple) * 0.95 + 0.004); }
+      const col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const t = p.getY(i) / 0.12 + 0.5, front = Math.max(0, -p.getZ(i) / 0.06), sh = 1 - 0.5 * Math.pow(t, 0.9) * (0.55 + 0.45 * front); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = sh; } // shade under the jaw
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }), M.skin, neck, 0, 0.04, 0);
+    if (kind === 'guard') { ng.material = M.skin.clone(); ng.material.vertexColors = true; ng.material.color.multiplyScalar(0.7); ng.material.color.r *= 1.06;
+      // crew collar of the uniform: a rolled band round the base of the neck, a touch lower at the front
+      const col = mesh(G('collar', () => { const g = new THREE.TorusGeometry(0.066, 0.012, 8, 28), p = g.attributes.position; g.rotateX(Math.PI / 2);
+        for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) + (z < 0 ? 0.012 * z / 0.066 : 0)); }
+        g.computeVertexNormals(); return g; }), M.suit, neck, 0, -0.006, 0.002); col.scale.set(1.04, 1, 0.98); }
+  }
   const head = joint(neck, 0, 0.14, 0);
   let eyes = null, lids = null, opGlow = null;
   if (kind === 'guard') {
