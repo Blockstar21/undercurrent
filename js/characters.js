@@ -682,14 +682,24 @@ export function makeHuman(opts = {}) {
     mesh(G('opgogframe', () => new THREE.CylinderGeometry(0.104, 0.1, 0.042, 30, 1, true, Math.PI * 0.62, Math.PI * 0.76)), frameM, head, 0, 0.024, -0.004).scale.set(0.98, 1, 1.12);
     mesh(G('opgogstrap', () => new THREE.CylinderGeometry(0.113, 0.11, 0.024, 30, 1, true, -Math.PI * 0.4, Math.PI * 1.8)), std(0x2a2f34, 0.8), head, 0, 0.03, 0.006).scale.set(1, 1, 1.08);
     const bridge = mesh(capsule(0.011, 0.016, 8), frameM, head, 0, 0.012, -0.118); bridge.rotation.z = Math.PI / 2;
-    const glowM = new THREE.MeshBasicMaterial({ color: 0x6dff8a });
+    const glowM = new THREE.MeshBasicMaterial({ color: 0xffffff, map: G('opgogtex', () => { // night-vision lens: a phosphor glow brightest at the middle, the tube's fine rings, a dark rim, and a curved glint across the glass
+      const w = 64, d = new Uint8Array(w * w * 4);
+      for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+        const u = (x + 0.5) / w * 2 - 1, v = (y + 0.5) / w * 2 - 1, r = Math.hypot(u, v), i = (y * w + x) * 4;
+        let k = Math.max(0, 1 - r) ** 0.6 * (0.92 + 0.08 * Math.cos(r * 38)), rim = r > 0.86 ? Math.max(0, 1 - (r - 0.86) / 0.14) : 1;
+        let R = 15 + 85 * k, Gc = 90 + 165 * k, B = 25 + 75 * k;
+        const pup = Math.abs(r - 0.34) < 0.05 ? 0.6 : 1; R *= pup; Gc *= pup; B *= pup; // the tube's inner ring
+        const ga = Math.atan2(v, u), glint = Math.exp(-(((r - 0.62) / 0.06) ** 2)) * Math.max(0, Math.cos(ga + 2.3)) ** 6; // a curved highlight upper left
+        R = R * rim + 170 * glint; Gc = Gc * rim + 190 * glint; B = B * rim + 170 * glint;
+        d[i] = Math.min(255, R); d[i + 1] = Math.min(255, Gc); d[i + 2] = Math.min(255, B); d[i + 3] = 255;
+      }
+      const t = new THREE.DataTexture(d, w, w, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }) });
     const haloM = new THREE.MeshBasicMaterial({ map: haloTex(), color: 0x55ff77, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
     for (const sd of [-1, 1]) {
       const pod = joint(head, sd * 0.04, 0.026, -0.108); pod.rotation.y = sd * -0.22; pod.scale.setScalar(1.12);
       mesh(lathe('opgogpod', [[0.024, 0.0], [0.027, 0.006], [0.026, 0.03], [0.022, 0.036], [0.018, 0.036]], 20), M.gear, pod, 0, 0, 0).rotation.x = -Math.PI / 2;
       mesh(G('opgogring', () => new THREE.TorusGeometry(0.0205, 0.0035, 6, 18)), std(0x4a5056, 0.35, 0.6), pod, 0, 0, -0.035);
-      const lensG = mesh(G('opgoglens', () => new THREE.CircleGeometry(0.019, 18)), glowM, pod, 0, 0, -0.033); lensG.rotation.y = Math.PI;
-      const iris = mesh(G('opgogiris', () => new THREE.RingGeometry(0.006, 0.0085, 18)), std(0x0c1a10, 0.4), pod, 0, 0, -0.0335); iris.rotation.y = Math.PI;
+      const lensG = mesh(G('opgoglens2', () => { const g = new THREE.SphereGeometry(0.034, 24, 8, 0, Math.PI * 2, 0, 0.6); g.rotateX(-Math.PI / 2); g.translate(0, 0, 0.034 * Math.cos(0.6)); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getX(i) / 0.0384, 0.5 + p.getY(i) / 0.0384); return g; }), glowM, pod, 0, 0, -0.0315); // domed glass, not a flat disc
       const halo = mesh(G('ophalo', () => new THREE.PlaneGeometry(0.1, 0.1)), haloM, pod, 0, 0, -0.04); halo.rotation.y = Math.PI; halo.castShadow = false; halo.renderOrder = 3;
       const side = mesh(capsule(0.008, 0.03, 6), M.gear, head, sd * 0.088, 0.022, -0.05); side.rotation.x = Math.PI / 2;
     }
