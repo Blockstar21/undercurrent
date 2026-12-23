@@ -994,6 +994,11 @@ function syncScene(dt, t) {
       const lc = climbing ? 0.95 + Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.15 : !opm ? 1.05 : 0.62; // Security's left hand only shows holding the radio
       const rc = climbing ? 0.95 - Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.25 : !opm ? (1.08 + (p.smackAnim > 0 ? 0.25 : 0)) : 0.38 + flex;
       u.curlHand(u.lh, lc, crawl ? 1 : 0, k); u.curlHand(u.rh, rc, crawl ? 1 : 0, k);
+      if (!opm) { // flashlight switch: the thumb presses the tail cap and the light jolts a little in the hand
+        if (u.lastFlash === undefined) u.lastFlash = !!p.flashOn; if (!!p.flashOn !== u.lastFlash) { u.lastFlash = !!p.flashOn; u.clickT = t; }
+        const ck = Math.max(0, 1 - Math.abs(t - (u.clickT ?? -9) - 0.07) / 0.09);
+        if (ck > 0) { const th = u.rh.userData; th.tb.rotation.x -= 0.45 * ck; th.tb2.rotation.x -= 0.7 * ck; u.R.position.z += 0.008 * ck; u.R.rotation.x -= 0.05 * ck; }
+      }
       const tapP = opm ? Math.max(0, Math.min(1, (t - fpTapT) / 0.12, (fpTapT + 0.75 - t) / 0.25)) : 0;
       if (tapP > 0) { u.rh.userData.fingers.forEach((segs, fk) => segs.forEach((g, j) => { g.rotation.x = fk === (u.rh.userData.side > 0 ? 0 : 3) ? g.rotation.x * (1 - tapP) - 0.08 * tapP : g.rotation.x * (1 - tapP) - 1.35 * [1, 1.2, 0.9][j] * tapP; })); } // index out, the rest curled
     }
