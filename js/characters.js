@@ -875,9 +875,13 @@ export function animateHuman(m, st, dt) {
   u.spine.rotation.x = -(0.08 * walk + 0.22 * run + c * 0.38 + lean);
   u.spine.rotation.z = -u.pelvis.rotation.z * 0.7 - u.turnS * 0.025 * Math.min(1, sp / 2);
   u.chest.rotation.y = -s * (0.12 + 0.06 * run) * walk + u.turnS * 0.04;
-  const breath = Math.sin(t * (1.6 + run * 1.4) + u.phase * 0.1);
-  u.chest.scale.y = 1 + breath * (0.012 + 0.01 * run);
-  u.neck.rotation.x = -breath * 0.015;
+  // out of breath: a sprint builds it up, it fades over several seconds; breathing gets faster and deeper and the shoulders heave
+  u.exert = Math.max(0, Math.min(1, (u.exert || 0) + (run > 0.3 ? 0.22 * run : -0.09) * dt));
+  u.brPh = (u.brPh || 0) + dt * (1.6 + run * 1.4 + 2.4 * u.exert);
+  const breath = Math.sin(u.brPh + u.phase * 0.1), ex = u.exert * (1 - run * 0.6);
+  u.chest.scale.y = 1 + breath * (0.012 + 0.01 * run + 0.026 * ex);
+  u.neck.rotation.x = -breath * (0.015 + 0.03 * ex);
+  u.arms.forEach(A => { if (A.shoulder.userData.y0 === undefined) A.shoulder.userData.y0 = A.shoulder.position.y; A.shoulder.position.y = A.shoulder.userData.y0 + Math.max(0, breath) * 0.012 * ex; }); // shoulders lift on each breath in
   // head: leads the turn, steadies against the bob, idle glances
   const glance = (1 - walk) * Math.sin(t * 0.23 + (u.idx || 0) * 2.1) * Math.max(0, Math.sin(t * 0.11 + (u.idx || 0))) * 0.45;
   u.head.rotation.y = (st.lookOff || 0) * 0.8 + Math.max(-0.45, Math.min(0.45, u.turnS * 0.12)) - u.chest.rotation.y * 0.8 + glance;
@@ -979,7 +983,7 @@ export function animateHuman(m, st, dt) {
     u.brows.forEach(b => { const B = b.userData.base; b.position.y = B.y + up * 0.0065 - knit * 0.0035; b.position.x = B.x - B.s * knit * 0.003; b.rotation.z = B.rz + B.s * (knit * 0.22 - up * 0.1); });
   }
   if (u.mouth) { // the jaw drops to talk on the radio, shout on a sighting, pant on a run, gasp in a chokehold, hang slack when out cold
-    const M = u.mouth; let want = 0.12 * run;
+    const M = u.mouth; let want = 0.12 * run + (u.exert || 0) * (0.18 + 0.2 * Math.max(0, Math.sin(u.brPh || 0))); // mouth breathing after a run
     if (st.talk) want = 0.18 + 0.32 * Math.max(0, Math.sin(t * 11 + Math.sin(t * 3.7) * 2));
     if (u.alertS > 0.1) want = Math.max(want, 0.85 * u.alertS);
     if (st.chase && Math.sin(t * 1.3 + u.phase) > 0.75) want = Math.max(want, 0.6); // shouting now and then
