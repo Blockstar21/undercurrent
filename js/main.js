@@ -174,7 +174,7 @@ const hands = new THREE.Group(); camera.add(hands);
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x9aa6a0 });
   const scr = mk(new THREE.PlaneGeometry(0.152, 0.092), screenMat, 0.07, 0.0405 + 0.012 * Math.sin(0.95), -0.05 + 0.012 * Math.cos(0.95) * -1, L); scr.rotation.x = -0.95;
   { // rugged case: rubber corner bumpers, a raised bezel round the screen, side keys, a hand strap on the back
-    const padG = new THREE.Group(); padG.position.copy(pad.position); padG.rotation.copy(pad.rotation); L.add(padG);
+    const padG = new THREE.Group(); padG.position.copy(pad.position); padG.rotation.copy(pad.rotation); L.add(padG); pad.userData.caseG = padG;
     const rub = new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.9 });
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const b = mk(new THREE.SphereGeometry(0.016, 14, 10), rub, sx * 0.08, sy * 0.05, 0.0055, padG); b.scale.set(1, 1, 0.62); }
     const bz = rrect(0.168, 0.106, 0.01); bz.holes.push(rrect(0.154, 0.094, 0.006));
@@ -204,7 +204,18 @@ const hands = new THREE.Group(); camera.add(hands);
     const boot = mk(new THREE.SphereGeometry(0.0105, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.85 }), 0, 0, 0.055, torchR); boot.rotation.x = Math.PI / 2; boot.scale.set(1, 0.7, 1);
     const lan = mk(new THREE.TorusGeometry(0.008, 0.0016, 5, 14), alu, 0, -0.017, 0.054, torchR); lan.rotation.y = Math.PI / 2;
   }
-  hands.userData = { makeHand, rrect, L, R, lh, rh: rh2, curlHand, sleeve, glove, screenMat, wuScr, wu, torchR, pad, scr, lastYaw: 0, lastPitch: 0, swayX: 0, swayY: 0 };
+  // Security's handheld radio, raised in the left hand when calling out to the team
+  const radioFP = new THREE.Group(); radioFP.position.set(0.006, 0.03, -0.055); radioFP.rotation.set(-0.15, 0, 0.35); L.add(radioFP); radioFP.visible = false;
+  { const body = new THREE.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.55, metalness: 0.1 }), rub = new THREE.MeshStandardMaterial({ color: 0x0f1113, roughness: 0.9 });
+    const bg = new THREE.ExtrudeGeometry(rrect(0.05, 0.105, 0.013), { depth: 0.02, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 4, curveSegments: 6 }); bg.translate(0, 0, -0.01);
+    mk(bg, body, 0, 0, 0, radioFP);
+    const ant = mk(new THREE.CylinderGeometry(0.0052, 0.0068, 0.062, 10), rub, -0.014, 0.083, 0, radioFP); mk(new THREE.SphereGeometry(0.0062, 10, 8), rub, 0, 0.032, 0, ant);
+    const knob = mk(new THREE.CylinderGeometry(0.0062, 0.0062, 0.012, 14), rub, 0.012, 0.064, 0, radioFP);
+    for (let k = 0; k < 5; k++) { const g = mk(cap(0.0014, 0.026, 4), rub, 0, 0.022 - k * 0.0075, 0.0163, radioFP); g.rotation.z = Math.PI / 2; } // speaker grille
+    const scrR = mk(new THREE.PlaneGeometry(0.03, 0.014), new THREE.MeshBasicMaterial({ color: 0x5fa77a }), 0, -0.022, 0.0164, radioFP);
+    const ptt = mk(cap(0.004, 0.02, 6), rub, -0.031, 0.01, 0, radioFP); ptt.scale.set(1, 1, 0.8); // push-to-talk bar on the side
+    radioFP.userData.scr = scrR; }
+  hands.userData = { makeHand, rrect, L, R, lh, rh: rh2, curlHand, sleeve, glove, screenMat, wuScr, wu, torchR, pad, scr, radioFP, lastYaw: 0, lastPitch: 0, swayX: 0, swayY: 0 };
 }
 hands.visible = false;
 const fade = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false }));
@@ -213,6 +224,7 @@ fade.renderOrder = 999; camera.add(fade);
 // ---------- state ----------
 let selfBody = null, trapAim = false, alarmKT = 0, steamJets = {}, lensWet = 0;
 const trapGhost = makeTrapMesh(true); trapGhost.visible = false; scene.add(trapGhost);
+let fpCallT = -9; const radioQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0.45, -0.12)); // when the Security player last called out on the radio
 let G = null, tablet = null, guardMeshes = [], opMesh = null, trapMeshes = [], decoyMeshes = [], difficulty = 'normal';
 let look = { yaw: 0, pitch: 0 }, inVR = false, paused = false, lastHud = 0;
 const settings = { sens: 1, invert: false, vol: 1 };
@@ -368,7 +380,7 @@ addEventListener('keydown', e => {
   if (k === 'Space') press('vault');
   if (k === 'KeyQ') press('trap');
   if (k === 'KeyG') press('decoy');
-  if (/^Digit[1-4]$/.test(k) && !G.tabletOpen && G.mode === 'security') { const ci = +k.slice(5) - 1; if (G.netClient) net.act('call', { ci }); G.say('You', CALLS[ci], false); }
+  if (/^Digit[1-4]$/.test(k) && !G.tabletOpen && G.mode === 'security') { const ci = +k.slice(5) - 1; fpCallT = clock.elapsedTime; if (G.netClient) net.act('call', { ci }); G.say('You', CALLS[ci], false); }
   if (k === 'KeyN' || k === 'KeyF') press('aux');
   if (k === 'KeyC' || k === 'ControlLeft') press('crouch');
   if (k === 'KeyR') press('down');
@@ -943,7 +955,8 @@ function syncScene(dt, t) {
   hands.visible = !inVR && !p.hidden && !(G.netClient && p.down) && !p.down;
   if (hands.visible) {
     const sp = Math.min(1, (p.speed || 0) / 3), u = hands.userData, opm = G.mode === 'operator';
-    u.pad.visible = u.scr.visible = opm; u.L.visible = opm; u.torchR.visible = !opm;
+    const callK = !opm ? Math.max(0, Math.min(1, (t - fpCallT) / 0.25, (fpCallT + 1.9 - t) / 0.35)) : 0; // radio up to the mouth while calling out
+    u.pad.visible = u.scr.visible = opm; u.L.visible = opm || callK > 0; u.torchR.visible = !opm; u.radioFP.visible = callK > 0;
     // lag behind the view when turning, bob with steps
     const dy = ang(look.yaw - u.lastYaw), dp = look.pitch - u.lastPitch; u.lastYaw = look.yaw; u.lastPitch = look.pitch;
     u.swayX += (Math.max(-0.05, Math.min(0.05, dy * 0.6)) - u.swayX) * Math.min(1, dt * 10);
@@ -967,12 +980,14 @@ function syncScene(dt, t) {
     } else if (opm && !(G.op.lock > 0 && G.op.tdTarget)) { u.L.position.x = -0.2; u.L.position.z = -0.4; u.L.rotation.set(0.55, 0.3, 0.1); u.R.rotation.set(-0.45, -0.25, -0.1); }
     if (!opm) { const sm = p.smackAnim > 0 ? Math.sin(p.smackAnim / 0.3 * Math.PI) : 0; u.R.position.set(0.2, -0.22 - sm * 0.05, -0.36); u.R.rotation.set(0.05 + sm * 0.4, -0.05, -0.1); u.torchR.children[1].material.color.setScalar(0.13 + 0.87 * (p.flashOn ? (p.flashOut ?? 1) : 0)); u.torchR.children[1].material.color.b *= 0.82; }
     else u.R.rotation.set(-0.45, -0.25, -0.1);
+    if (callK > 0) { const e = callK * callK * (3 - 2 * callK); u.L.position.set(-0.24 + 0.11 * e, -0.5 + 0.37 * e, -0.36 + 0.05 * e); u.L.rotation.set(0.4 + 0.75 * e, 0.25 + 0.15 * e, 0.1 + 0.25 * e); u.radioFP.userData.scr.material.color.setHex(Math.sin(t * 14) > 0 ? 0x7fd79a : 0x4a8a62); u.L.updateMatrix(); u.radioFP.quaternion.copy(u.L.quaternion).invert().multiply(radioQ); } // held upright, face toward the player
     u.screenMat.color.setHex(G.op.maxDetect >= 1 ? 0xff9a8a : 0x9aa6a0);
     u.wuScr.material.color.setHex(G.op.maxDetect >= 1 ? 0xff6050 : (Math.sin(t * 3) > 0.9 ? 0xffffff : 0xb8d8c0));
+    u.pad.userData.caseG.visible = u.pad.visible; u.wu.visible = opm; // tablet case and wrist unit are the Operator's kit only
     { // fingers: grip the tablet and torch, flex while moving, clench in a chokehold, splay on rungs and vent floors
       const climbing = opm && p.transit && p.transit.ladder, crawl = opm && p.inVent, k = Math.min(1, dt * 10);
       const flex = Math.sin(t * 5.5) * 0.08 * sp;
-      const lc = climbing ? 0.95 + Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.15 : 0.62;
+      const lc = climbing ? 0.95 + Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.15 : !opm ? 1.05 : 0.62; // Security's left hand only shows holding the radio
       const rc = climbing ? 0.95 - Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.25 : !opm ? (1.08 + (p.smackAnim > 0 ? 0.25 : 0)) : 0.38 + flex;
       u.curlHand(u.lh, lc, crawl ? 1 : 0, k); u.curlHand(u.rh, rc, crawl ? 1 : 0, k);
     }
@@ -1257,7 +1272,7 @@ $('pauseQuit').addEventListener('click', () => { setPause(false); toMenu(); });
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('hostBtn').addEventListener('click', hostOnline);
 $('vrBtn').addEventListener('click', () => { if (G && !inVR) enterVR(); });
-document.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', () => { const ci = +b.dataset.call; if (G && G.netClient) net.act('call', { ci }); if (G) G.say('You', CALLS[ci], false); }));
+document.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', () => { const ci = +b.dataset.call; fpCallT = clock.elapsedTime; if (G && G.netClient) net.act('call', { ci }); if (G) G.say('You', CALLS[ci], false); }));
 $('joinBtn').addEventListener('click', joinOnline);
 $('netStart').addEventListener('click', () => { if (net.role === 'host') startGame('operator', false, { host: true }); });
 net.init().then(r => { if (r) $('online').hidden = false; });
