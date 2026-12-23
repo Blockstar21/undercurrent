@@ -863,6 +863,25 @@ export function animateHuman(m, st, dt) {
     const k = u.cautS; u.pelvis.position.y -= 0.12 * k; u.spine.rotation.x -= 0.22 * k; u.head.rotation.x -= 0.1 * k;
     u.legs.forEach(L => { L.hip.rotation.x -= 0.3 * k; L.knee.rotation.x += 0.5 * k; L.ankle.rotation.x -= 0.2 * k; });
   }
+  if (u.kind === 'guard') { // idle habits when stood still on patrol: a glance at the watch, a neck roll, a tug at the vest straps
+    const still = walk < 0.08 && !st.aim && !st.talk && !st.chase && !st.stun && !st.down && !st.choke && !st.dragged && c < 0.1 && u.cautS < 0.1 && u.alertS < 0.1;
+    if (u.fidT === undefined) { u.fidT = 3 + Math.random() * 6; u.fidE = 0; u.fid = 0; u.fidS = 0; }
+    if (still) { u.fidT -= dt; if (u.fidT <= 0 && u.fidE <= 0) { u.fid = Math.floor(Math.random() * 3); u.fidE = 2.8; u.fidT = 8 + Math.random() * 9; } } else u.fidT = Math.max(u.fidT, 2.5);
+    u.fidS += ((still ? 1 : 0) - u.fidS) * Math.min(1, dt * 6);
+    if (u.fidE > 0) {
+      u.fidE -= dt; const p = Math.min(1, 1 - u.fidE / 2.8), k = Math.pow(Math.sin(p * Math.PI), 0.6) * u.fidS, mix = (a, b) => a * (1 - k) + b * k;
+      if (u.fid === 0) { const L = u.arms[0]; // raise the left wrist and look down at the watch
+        const P = [-0.4, 0.05, -1.0, -1.7, 0.9]; // upper arm a little forward and turned in, so the forearm lies across the chest
+        L.shoulder.rotation.x = mix(L.shoulder.rotation.x, P[0]); L.shoulder.rotation.z = mix(L.shoulder.rotation.z, P[1]); L.shoulder.rotation.y = mix(L.shoulder.rotation.y, P[2]);
+        L.elbow.rotation.x = mix(L.elbow.rotation.x, P[3]); L.wrist.rotation.z = mix(L.wrist.rotation.z, P[4]);
+        u.head.rotation.x += 0.38 * k; u.head.rotation.y += 0.28 * k; }
+      else if (u.fid === 1) { const a = p * Math.PI * 2; u.fidHz = Math.sin(a) * 0.28 * k; u.head.rotation.x += (0.12 - Math.cos(a) * 0.14) * k; u.chest.rotation.y += Math.sin(a) * 0.04 * k; } // slow neck roll
+      else { const tug = Math.max(0, Math.sin(p * Math.PI * 3)) * 0.12; u.arms.forEach((A, i) => { // thumbs hooked under the vest straps, a tug or two
+        const Q = [-0.3, 0.0, -0.9, -1.6]; // arms turned in, hands at the vest
+        A.shoulder.rotation.x = mix(A.shoulder.rotation.x, Q[0]); A.shoulder.rotation.z = mix(A.shoulder.rotation.z, (i ? -1 : 1) * Q[1]); A.shoulder.rotation.y = mix(A.shoulder.rotation.y, (i ? -1 : 1) * Q[2]); A.elbow.rotation.x = mix(A.elbow.rotation.x, Q[3] + tug); });
+        u.spine.rotation.x -= 0.04 * k; }
+    }
+  }
   if (u.talkS > 0.01 && !st.aim) { const L = u.arms[0], k = u.talkS; L.shoulder.rotation.x = L.shoulder.rotation.x * (1 - k) - 0.75 * k; L.shoulder.rotation.z = 0.15 * (1 - k) + 0.55 * k; L.elbow.rotation.x = L.elbow.rotation.x * (1 - k) - 2.1 * k; u.head.rotation.z = 0.18 * k; }
   else if (u.talkS > 0.01) { const L = u.arms[0], k = u.talkS; L.shoulder.rotation.x = -0.75 * k; L.shoulder.rotation.z = 0.55 * k; L.elbow.rotation.x = -2.1 * k; }
   if (u.alertS > 0.01) { // startle: recoil, then the light snaps up
@@ -877,6 +896,7 @@ export function animateHuman(m, st, dt) {
     u.arms.forEach((A, i) => { A.shoulder.rotation.x = A.shoulder.rotation.x * (1 - k) - 0.4 * k + j(i, 33); A.shoulder.rotation.z = (i ? 1 : -1) * 1.15 * k + j(i + 2, 29); A.elbow.rotation.x = -0.15 * k + j(i, 41); });
     u.legs.forEach((L, i) => { L.hip.rotation.x = L.hip.rotation.x * (1 - k) - 0.35 * k + j(i, 37); L.knee.rotation.x = L.knee.rotation.x * (1 - k) + 0.7 * k; });
   } else { u.chest.rotation.z = 0; u.head.rotation.z = u.talkS > 0.01 ? u.head.rotation.z : 0; }
+  if (u.fidHz) { u.head.rotation.z += u.fidHz; u.fidHz = 0; } // idle neck roll
   if (st.choke) { // caught in a chokehold: hands claw at the arm round the neck, legs kick
     const k = st.choke, j = (a, f) => Math.sin(t * f + a);
     u.arms.forEach((A, i) => { A.shoulder.rotation.x = -1.45 + j(i, 13) * 0.2; A.shoulder.rotation.z = (i ? 0.45 : -0.45); A.elbow.rotation.x = -1.75 + j(i + 1, 11) * 0.2; });
