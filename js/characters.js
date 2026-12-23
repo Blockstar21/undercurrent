@@ -791,6 +791,11 @@ export function makeHuman(opts = {}) {
         const t = new THREE.DataTexture(d, w, w, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }) }), wj, 0, 0, cz + 0.0057);
       mesh(G('wcrown', () => new THREE.CylinderGeometry(0.0022, 0.0022, 0.004, 8)), caseM, wj, 0.0152, 0, cz + 0.001).rotation.z = Math.PI / 2;
     }
+    if (kind !== 'guard') { // Operator's tactical gloves: a moulded knuckle guard across the back of the hand and a padded panel behind it
+      const knuck = mesh(G('opknuck', () => new THREE.SphereGeometry(0.03, 20, 6, Math.PI / 2 - 0.9, 1.8, Math.PI / 2 - 0.32, 0.64)), opArmorM(M), wrist, 0, -0.091, -0.0145); knuck.scale.set(1.22, 1, 1);
+      for (let k = 0; k < 4; k++) mesh(sphere(0.0062, 10, 8), opArmorM(M), wrist, (k - 1.5) * 0.019, -0.093 + Math.abs(k - 1.5) * 0.002, 0.0158).scale.set(1, 1.1, 0.6); // a raised stud over each knuckle, as the Operator sees on their own gloves
+      const pad = mesh(G('ophandpad', () => new THREE.SphereGeometry(0.028, 16, 6, Math.PI / 2 - 0.7, 1.4, Math.PI / 2 - 0.45, 0.9)), M.gear, wrist, 0, -0.058, -0.0155); pad.scale.set(1.1, 1, 0.9);
+    }
     const fingers = [];
     const flen = [0.036, 0.042, 0.039, 0.03];
     for (let k = 0; k < 4; k++) {
