@@ -753,6 +753,25 @@ export function makeHuman(opts = {}) {
         const rib = y > 0.006 ? 0.0009 * Math.sin(a * 22) : 0, crease = y < 0 ? 0.0012 * Math.sin(y * 420 + a * 1.5) * Math.max(0, Math.cos(a)) : 0;
         p.setX(i, x * (1 + (rib + crease) / r)); p.setZ(i, z * (1 + (rib + crease) / r) * 0.9); }
       g.computeVertexNormals(); return g; }), M.glove, wrist, 0, -0.005, 0);
+    if (kind === 'guard' && s < 0) { // wristwatch on the left forearm, just above the glove cuff: a rubber band, a steel case with a bezel, a dark dial with glowing hands
+      const wj = joint(wrist, 0, 0.034, 0);
+      const band = mesh(G('wband', () => { const g = new THREE.TorusGeometry(0.0345, 0.0042, 6, 26); g.rotateX(Math.PI / 2); g.scale(1, 2.2, 0.9); return g; }), std(0x1b1e21, 0.75), wj, 0, 0, 0);
+      const cz = 0.0345 * 0.9 + 0.003;
+      const caseM = std(0x9aa0a6, 0.3, 0.85);
+      const wc = mesh(lathe('wcase', [[0, -0.003], [0.0135, -0.003], [0.0145, 0.0], [0.0142, 0.004], [0.0125, 0.0055], [0, 0.0055]], 24), caseM, wj, 0, 0, cz); wc.rotation.x = Math.PI / 2;
+      mesh(G('wbezel', () => new THREE.TorusGeometry(0.0128, 0.0014, 5, 24)), std(0x22262a, 0.4, 0.5), wj, 0, 0, cz + 0.0055);
+      const dial = mesh(G('wdial', () => new THREE.CircleGeometry(0.0115, 24)), new THREE.MeshBasicMaterial({ map: G('wdialtex', () => { const w = 48, d = new Uint8Array(w * w * 4);
+        for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const u = (x + 0.5) / w * 2 - 1, v = (y + 0.5) / w * 2 - 1, r = Math.hypot(u, v), a = Math.atan2(v, u), i = (y * w + x) * 4;
+          let R = 16, Gc = 19, B = 22;
+          const tick = r > 0.72 && r < 0.9 && Math.abs(((a / (Math.PI / 6)) % 1 + 1) % 1 - 0.5) > 0.42; // hour markers
+          const hh = Math.abs(u * Math.sin(0.9) - v * Math.cos(0.9)) < 0.06 && (u * Math.cos(0.9) + v * Math.sin(0.9)) > 0 && r < 0.5; // hour hand
+          const mh = Math.abs(u * Math.sin(-1.7) - v * Math.cos(-1.7)) < 0.045 && (u * Math.cos(-1.7) + v * Math.sin(-1.7)) > 0 && r < 0.78; // minute hand
+          if (tick || hh || mh) { R = 120; Gc = 230; B = 150; }
+          if (r < 0.08) { R = 180; Gc = 186; B = 190; }
+          d[i] = R; d[i + 1] = Gc; d[i + 2] = B; d[i + 3] = 255; }
+        const t = new THREE.DataTexture(d, w, w, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }) }), wj, 0, 0, cz + 0.0057);
+      mesh(G('wcrown', () => new THREE.CylinderGeometry(0.0022, 0.0022, 0.004, 8)), caseM, wj, 0.0152, 0, cz + 0.001).rotation.z = Math.PI / 2;
+    }
     const fingers = [];
     const flen = [0.036, 0.042, 0.039, 0.03];
     for (let k = 0; k < 4; k++) {
@@ -872,7 +891,7 @@ export function animateHuman(m, st, dt) {
     if (u.fidE > 0) {
       u.fidE -= dt; const p = Math.min(1, 1 - u.fidE / 2.8), k = Math.pow(Math.sin(p * Math.PI), 0.6) * u.fidS, mix = (a, b) => a * (1 - k) + b * k;
       if (u.fid === 0) { const L = u.arms[0]; // raise the left wrist and look down at the watch
-        const P = [-0.4, 0.05, -1.0, -1.7, 0.9]; // upper arm a little forward and turned in, so the forearm lies across the chest
+        const P = [-0.85, 0.05, -0.9, -1.45, 1.4]; // upper arm a little forward and turned in, so the forearm lies across the chest
         L.shoulder.rotation.x = mix(L.shoulder.rotation.x, P[0]); L.shoulder.rotation.z = mix(L.shoulder.rotation.z, P[1]); L.shoulder.rotation.y = mix(L.shoulder.rotation.y, P[2]);
         L.elbow.rotation.x = mix(L.elbow.rotation.x, P[3]); L.wrist.rotation.z = mix(L.wrist.rotation.z, P[4]);
         u.head.rotation.x += 0.38 * k; u.head.rotation.y += 0.28 * k; }
