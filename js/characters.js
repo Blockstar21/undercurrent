@@ -616,7 +616,26 @@ export function makeHuman(opts = {}) {
           const th = 0.0065 * (1 - Math.pow(ax / 0.027, 2.2)) + 0.0012, part = 1 - 0.35 * Math.exp(-Math.pow(x / 0.0035, 2));
           p.setXYZ(i, x, y * th * part - 9 * x * x + (y > 0 ? 0.001 : 0), z * 0.0055 + 22 * x * x); }
         g.computeVertexNormals(); return g; }), hairM, head, 0, -0.048, -0.1095); }
-    if (v === 3) { const beard = mesh(G('beard', () => new THREE.SphereGeometry(0.1, 24, 14, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.5, Math.PI * 0.42)), hairM, head, 0, 0.0, 0.0); beard.rotation.y = Math.PI / 2 + Math.PI; beard.scale.set(0.92, 1.12, 1.0); }
+    if (v === 3) { // full beard: short coarse hair with streaks and flecks, a ragged edge where it thins out on the cheeks and neck, and a gap that shows the lips
+      const hc = new THREE.Color(hairHex);
+      const bt = G('beardtex' + hairHex, () => { const w = 96, d = new Uint8Array(w * w * 4); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+        const col = []; for (let x = 0; x < w; x++) col.push(rnd());
+        for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const u = x / (w - 1), vv = y / (w - 1), i = (y * w + x) * 4;
+          const streak = 0.6 + 0.4 * Math.sin(x * 1.9 + col[x] * 6 + vv * 4), fleck = rnd() < 0.05 ? 1.45 : 1, sh = (0.55 + 0.45 * streak) * fleck * (0.8 + 0.4 * rnd());
+          const edge = Math.min(u, 1 - u) / 0.12, topE = (1 - vv) / 0.16, lip = Math.hypot((u - 0.5) / 0.105, (vv - 0.44) / 0.05);
+          const a = Math.min(1, edge, topE, lip < 1 ? lip * 0.3 : 1) - (rnd() * 0.45) * (Math.min(edge, topE) < 1.6 ? 1 : 0);
+          d[i] = Math.min(255, 255 * (Math.pow(hc.r, 1 / 2.2) + 0.07) * sh); d[i + 1] = Math.min(255, 255 * (Math.pow(hc.g, 1 / 2.2) + 0.055) * sh); d[i + 2] = Math.min(255, 255 * (Math.pow(hc.b, 1 / 2.2) + 0.045) * sh); d[i + 3] = a > 0.5 ? 255 : 0; }
+        const t = new THREE.DataTexture(d, w, w, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; });
+      const beardM = new THREE.MeshStandardMaterial({ map: bt, alphaTest: 0.5, roughness: 0.95, color: 0xffffff });
+      const beard = mesh(G('beard3', () => { // grown on the face itself: the sculpted head lifted a few millimetres along its normals, with beard UVs worked out from where each point sits on the face
+        const g = headGeo(3).clone(), p = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
+        for (let i = 0; i < p.count; i++) {
+          const phi = uv.getX(i) * Math.PI * 2, th = (1 - uv.getY(i)) * Math.PI, nx = -Math.cos(phi) * Math.sin(th), ny = Math.cos(th), nz = Math.sin(phi) * Math.sin(th);
+          const u2 = 0.5 + Math.atan2(nx, -nz) / (Math.PI * 0.72), v2 = 1 - (-ny - 0.04) / 0.86;
+          const lift = 0.0022 + 0.0012 * Math.sin(i * 12.9898) * Math.sin(i * 4.1414);
+          p.setXYZ(i, p.getX(i) + nrm.getX(i) * lift, p.getY(i) + nrm.getY(i) * lift, p.getZ(i) + nrm.getZ(i) * lift);
+          uv.setXY(i, Math.min(1, Math.max(0, u2)), Math.min(1, Math.max(0, v2))); } // outside the beard: pinned to the texture's bare edge
+        return g; }), beardM, head, 0, 0.0, 0.0); }
     if (false) { const stub = mesh(G('stubble', () => new THREE.SphereGeometry(0.1165, 24, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.55, Math.PI * 0.3)), std(new THREE.Color(skinTone).multiplyScalar(0.8).getHex(), 0.9, 0, { transparent: true, opacity: 0.45 }), head, 0, 0.0, 0.0); stub.rotation.y = Math.PI / 2 + Math.PI; stub.scale.set(0.87, 1.13, 1.03); }
     if (idx % 4 === 2) { // ball cap
       const capM = M.suit.clone(); capM.normalMap = capSeams(); capM.normalScale = new THREE.Vector2(0.6, 0.6); capM.roughness = 0.95;
