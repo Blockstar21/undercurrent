@@ -224,7 +224,7 @@ fade.renderOrder = 999; camera.add(fade);
 // ---------- state ----------
 let selfBody = null, trapAim = false, alarmKT = 0, steamJets = {}, lensWet = 0;
 const trapGhost = makeTrapMesh(true); trapGhost.visible = false; scene.add(trapGhost);
-let fpCallT = -9; const radioQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0.45, -0.12)); // when the Security player last called out on the radio
+let fpCallT = -9, fpTapT = -9; const radioQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0.45, -0.12)); // when the Security player last called out on the radio
 let G = null, tablet = null, guardMeshes = [], opMesh = null, trapMeshes = [], decoyMeshes = [], difficulty = 'normal';
 let look = { yaw: 0, pitch: 0 }, inVR = false, paused = false, lastHud = 0;
 const settings = { sens: 1, invert: false, vol: 1 };
@@ -286,6 +286,7 @@ function startGame(mode, vr = false, netOpts = null) {
     G.op.ai = null; G.guards[0].isPlayer = false; G.player = G.guards[netOpts.slot]; G.player.isPlayer = true; G.netClient = true; G.mySlot = netOpts.slot; G.hostSeen = 0;
   }
   if (netOpts && netOpts.host) G.netHost = true;
+  if (mode === 'operator') { const act = G.opAction; G.opAction = (...a) => { const r = act(...a); if (r !== false) fpTapT = clock.elapsedTime; return r; }; } // the free hand reaches over and taps the tablet when a power is used
   tablet = createTablet(G); if (hands.userData.tex) { hands.userData.tex.dispose(); hands.userData.tex = null; }
   { const hu = hands.userData, secm = mode === 'security'; hu.sleeve.color.setHex(secm ? ({ ship: 0xc8621e, rig: 0xa3261c }[mapDef.id] || 0x34495c) : 0x101316); hu.glove.color.setHex(secm ? 0x1a1c1f : 0x1b1e22); hu.wu.visible = !secm; hu.rh.userData.band.visible = hu.lh.userData.band.visible = secm; }
   G.guards.forEach((g, i) => { const m = makeHuman({ kind: 'guard', idx: i, uniform: mapDef.id, blobK: quality.shadows ? 0.6 : 1 }); if (g.isPlayer) m.visible = false; scene.add(m); guardMeshes.push(m); });
@@ -980,6 +981,9 @@ function syncScene(dt, t) {
     } else if (opm && !(G.op.lock > 0 && G.op.tdTarget)) { u.L.position.x = -0.2; u.L.position.z = -0.4; u.L.rotation.set(0.55, 0.3, 0.1); u.R.rotation.set(-0.45, -0.25, -0.1); }
     if (!opm) { const sm = p.smackAnim > 0 ? Math.sin(p.smackAnim / 0.3 * Math.PI) : 0; u.R.position.set(0.2, -0.22 - sm * 0.05, -0.36); u.R.rotation.set(0.05 + sm * 0.4, -0.05, -0.1); u.torchR.children[1].material.color.setScalar(0.13 + 0.87 * (p.flashOn ? (p.flashOut ?? 1) : 0)); u.torchR.children[1].material.color.b *= 0.82; }
     else u.R.rotation.set(-0.45, -0.25, -0.1);
+    const tapK = opm && !(lkk > 0) && !(p.transit && p.transit.ladder) && !p.inVent ? Math.max(0, Math.min(1, (t - fpTapT) / 0.18, (fpTapT + 0.75 - t) / 0.3)) : 0;
+    if (tapK > 0) { const e = tapK * tapK * (3 - 2 * tapK), poke = Math.max(0, Math.sin((t - fpTapT) * 18)) * 0.012 * e; // reach across, index finger out, a quick press on the screen
+      const TP = [-0.27, 0.1, -0.07]; u.R.position.set(0.22 + TP[0] * e, -0.25 + TP[1] * e - poke, -0.38 + TP[2] * e); u.R.rotation.set(-0.45 + 0.25 * e, -0.25 + 1.35 * e, -0.1 + 0.15 * e); }
     if (callK > 0) { const e = callK * callK * (3 - 2 * callK); u.L.position.set(-0.24 + 0.11 * e, -0.5 + 0.37 * e, -0.36 + 0.05 * e); u.L.rotation.set(0.4 + 0.75 * e, 0.25 + 0.15 * e, 0.1 + 0.25 * e); u.radioFP.userData.scr.material.color.setHex(Math.sin(t * 14) > 0 ? 0x7fd79a : 0x4a8a62); u.L.updateMatrix(); u.radioFP.quaternion.copy(u.L.quaternion).invert().multiply(radioQ); } // held upright, face toward the player
     u.screenMat.color.setHex(G.op.maxDetect >= 1 ? 0xff9a8a : 0x9aa6a0);
     u.wuScr.material.color.setHex(G.op.maxDetect >= 1 ? 0xff6050 : (Math.sin(t * 3) > 0.9 ? 0xffffff : 0xb8d8c0));
@@ -990,6 +994,8 @@ function syncScene(dt, t) {
       const lc = climbing ? 0.95 + Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.15 : !opm ? 1.05 : 0.62; // Security's left hand only shows holding the radio
       const rc = climbing ? 0.95 - Math.sin(t * 9) * 0.2 : crawl ? 0.05 : lkk > 0 ? 1.25 : !opm ? (1.08 + (p.smackAnim > 0 ? 0.25 : 0)) : 0.38 + flex;
       u.curlHand(u.lh, lc, crawl ? 1 : 0, k); u.curlHand(u.rh, rc, crawl ? 1 : 0, k);
+      const tapP = opm ? Math.max(0, Math.min(1, (t - fpTapT) / 0.12, (fpTapT + 0.75 - t) / 0.25)) : 0;
+      if (tapP > 0) { u.rh.userData.fingers.forEach((segs, fk) => segs.forEach((g, j) => { g.rotation.x = fk === (u.rh.userData.side > 0 ? 0 : 3) ? g.rotation.x * (1 - tapP) - 0.08 * tapP : g.rotation.x * (1 - tapP) - 1.35 * [1, 1.2, 0.9][j] * tapP; })); } // index out, the rest curled
     }
     if (opm && tablet && (!u.tex || t - (u.texT || 0) > 1)) {
       u.texT = t; if (!G.tabletOpen) tablet.draw();
