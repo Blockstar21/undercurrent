@@ -563,7 +563,7 @@ export function makeHuman(opts = {}) {
         g.computeVertexNormals(); return g; }), M.suit, neck, 0, -0.006, 0.002); col.scale.set(1.04, 1, 0.98); }
   }
   const head = joint(neck, 0, 0.14, 0);
-  let eyes = null, lids = null, opGlow = null, brows = null, mouth = null;
+  let eyes = null, lids = null, opGlow = null, brows = null, mouth = null, opCloth = null;
   if (kind === 'guard') {
     const v = idx % 4;
     const hairHex = [0x1a120c, 0x2a1a10, 0x6a5038, 0x101010][v], hairM = std(hairHex, 0.9);
@@ -665,6 +665,7 @@ export function makeHuman(opts = {}) {
       for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(x, z), t = Math.min(1, -y / 0.165);
         const k = 1 + t * (0.05 * Math.sin(a * 7 + 0.3) + 0.025 * Math.sin(a * 13)); q.setX(i, x * k); q.setZ(i, z * k); q.setY(i, y - t * 0.01 * Math.cos(a * 7 + 0.3)); }
       g.computeVertexNormals(); return g; }), hood.material, head, 0, -0.06, 0.035); drape.scale.set(1.05, 1, 0.85);
+    opCloth = { hood, drape, x: 0, z: 0, vx: 0, vz: 0 }; // loose cloth that lags and swings as the Operator moves
     // rebreather half-mask over nose and mouth
     const maskM = std(0x23282d, 0.45, 0.25);
     const mask = mesh(G('opmask', () => { const g = new THREE.SphereGeometry(0.075, 24, 14, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.28, Math.PI * 0.5); g.rotateY(Math.PI / 2 + Math.PI); return g; }), maskM, head, 0, -0.048, -0.012); mask.scale.set(1.0, 0.95, 1.18); mask.material = maskM.clone(); mask.material.side = THREE.DoubleSide;
@@ -785,7 +786,7 @@ export function makeHuman(opts = {}) {
   // contact shadows: a soft pool under the body and one under each foot, kept flat on the floor
   const blobs = [0, 1, 2].map(k => { const b = new THREE.Mesh(G('blobplane', () => new THREE.PlaneGeometry(1, 1)), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); b.renderOrder = 1; b.castShadow = false; b.matrixAutoUpdate = true; root.add(b); return b; });
   for (const A of arms) { const small = [...A.fingers.flat(), A.thumb, A.thumb2]; for (const j of small) for (const c of j.children) if (c.isMesh) c.castShadow = false; }
-  root.userData = { kind, pelvis, spine, chest, neck, head, legs, arms, torch, lens, halo, eyes, lids, brows, mouth, opGlow, idx, blobs, blobK: opts.blobK ?? 1, blinkT: 1 + Math.random() * 3, phase: Math.random() * 6, crouchS: 0, downS: 0, speedS: 0, stunS: 0, alertS: 0, cautS: 0, talkS: 0, dragS: 0, prevChase: false, alertT: 0 };
+  root.userData = { kind, pelvis, spine, chest, neck, head, legs, arms, torch, lens, halo, eyes, lids, brows, mouth, opGlow, opCloth, idx, blobs, blobK: opts.blobK ?? 1, blinkT: 1 + Math.random() * 3, phase: Math.random() * 6, crouchS: 0, downS: 0, speedS: 0, stunS: 0, alertS: 0, cautS: 0, talkS: 0, dragS: 0, prevChase: false, alertT: 0 };
   return root;
 }
 
@@ -957,6 +958,13 @@ export function animateHuman(m, st, dt) {
     u.dragS += ((st.dragged ? 1 : 0) - u.dragS) * Math.min(1, dt * 4);
     if (u.dragS > 0.01) { const k = u.dragS * d; u.arms.forEach((A, i) => { A.shoulder.rotation.x = A.shoulder.rotation.x * (1 - k) + 2.9 * k; A.shoulder.rotation.z = (i ? -0.15 : 0.15) * k; A.elbow.rotation.x = -0.2 * k; }); u.head.rotation.y = 0.2 * d; }
   } else m.rotation.x = 0;
+  if (u.opCloth && dt > 0) { // hood and cowl: the hood's loose back trails when moving off, swings past and settles when stopping, sways on turns; the cowl stays on the shoulders when the head turns
+    const C = u.opCloth, d = Math.min(dt, 0.05);
+    const tx = Math.max(-0.28, Math.min(0.28, -u.accS * 0.022 - sp * 0.035)), tz = Math.max(-0.22, Math.min(0.22, -u.turnS * 0.045 + Math.sin(u.phase) * 0.03 * walk));
+    C.vx += ((tx - C.x) * 70 - C.vx * 9) * d; C.vz += ((tz - C.z) * 60 - C.vz * 8) * d; C.x += C.vx * d; C.z += C.vz * d;
+    C.hood.rotation.x = C.x; C.hood.rotation.z = C.z;
+    C.drape.rotation.y = -u.head.rotation.y * 0.7; C.drape.rotation.x = -u.head.rotation.x * 0.5; C.drape.rotation.z = -u.head.rotation.z * 0.6 + C.z * 0.4;
+  }
   // the poses above are written with forward as negative pitch; the joints themselves bend the other way,
   // so mirror the pitch of every limb joint here (knees bend back, elbows bend forward, arms raise in front)
   for (const L of u.legs) { L.hip.rotation.x = -L.hip.rotation.x; L.knee.rotation.x = -L.knee.rotation.x; L.ankle.rotation.x = -L.ankle.rotation.x; }
