@@ -6,10 +6,16 @@ import { createGame } from './game.js';
 import { createTablet } from './tablet.js';
 import { audio } from './audio.js';
 import { net, CALLS } from './net.js';
+import { FX, initFX, buildAO, Post, Mirror } from './fx.js';
+import { grid } from './map.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const ang = a => Math.atan2(Math.sin(a), Math.cos(a));
+// graphics tier: desktop gets everything; phones and the Quest headset get lighter versions so frame rate holds
+const isQuest = /OculusBrowser|Quest|Pacific/i.test(navigator.userAgent || '');
+const fxTier = (() => { try { const q = new URLSearchParams(window.location.search).get('gfx'); if (q === 'high' || q === 'low' || q === 'vr') return q; } catch (e) { } return isQuest ? 'vr' : isTouch ? 'low' : 'high'; })();
+initFX(fxTier);
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
@@ -19,7 +25,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.xr.enabled = true;
-const quality = { shadows: !isTouch };
+const quality = { shadows: fxTier === 'high', hi: fxTier === 'high' };
 renderer.shadowMap.enabled = quality.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -27,6 +33,23 @@ scene.background = new THREE.Color(0x020304);
 scene.fog = new THREE.FogExp2(0x020304, 0.03);
 const camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.05, 120);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+const post = new Post(renderer), mirror = fxTier === 'high' ? new Mirror(renderer) : null;
+// soft directional key light: a broad overhead wash on the player's floor that casts soft shadows of people, props and walls (desktop)
+const keyL = new THREE.DirectionalLight(0xffe0b8, 0); scene.add(keyL, keyL.target);
+if (quality.shadows) { keyL.castShadow = true; const sc = keyL.shadow.camera; keyL.shadow.mapSize.set(2048, 2048); sc.left = sc.bottom = -13; sc.right = sc.top = 13; sc.near = 0.05; sc.far = 7; sc.updateProjectionMatrix(); keyL.shadow.bias = -0.0006; keyL.shadow.normalBias = 0.03; }
+let keyK = 0, aoMap = null, waterT = 0; window.__ucfx = { mirror, post, FX, keyL };
+function afterWorld() { aoMap = buildAO(grid, W, H, FLOORS, C, (f, x, y) => x < 0 || y < 0 || x >= W || y >= H || !grid[f] || grid[f][y][x] === '#'); waterT = 0; }
+function updateFX(dt, t, p, zst) {
+  FX.time.value = t;
+  // key light follows the player, snapped to shadow texels so edges don't shimmer
+  const want = !zst ? 0.35 : zst.power === 'on' ? 0.55 : zst.power === 'emer' ? 0.1 : 0.03; keyK += (want - keyK) * Math.min(1, dt * 3); keyL.intensity = keyK;
+  keyL.color.setHex(zst && zst.power === 'emer' ? 0xff6a4a : 0xffe0b8);
+  const fy = p.f * FH, snap = 26 / 2048, cx = Math.round(p.x / snap) * snap, cz = Math.round(p.z / snap) * snap;
+  keyL.position.set(cx + 0.9, fy + 3.3, cz + 0.6); keyL.target.position.set(cx, fy, cz); keyL.target.updateMatrixWorld();
+  // caustics: the nearest pools of standing water on this floor throw rippling light onto the floor and walls around them
+  waterT -= dt; if (waterT <= 0) { waterT = 0.5; const near = (world.puddleMeshes || []).filter(m => Math.abs(m.position.y - fy) < 1).map(m => [m, Math.hypot(m.position.x - p.x, m.position.z - p.z)]).sort((a, b) => a[1] - b[1]).slice(0, 8);
+    FX.water.value.forEach((v, i) => { const n = near[i]; if (n) { const m = n[0], g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); v.set(m.position.x, m.position.y, m.position.z, g.boundingSphere.radius * 1.9); } else v.set(0, -99, 0, 0); }); }
+}
 const onResize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 // keep the sideways field of view sensible on very wide (landscape phone) and very tall (portrait) screens
 function baseFov() { const a = camera.aspect || 1.6, d = Math.PI / 180, h = 2 * Math.atan(Math.tan(37 * d) * a) / d; if (h > 108) return 2 * Math.atan(Math.tan(54 * d) / a) / d; if (h < 72) return Math.min(100, 2 * Math.atan(Math.tan(36 * d) / a) / d); return 74; }
@@ -34,7 +57,7 @@ addEventListener('resize', onResize);
 addEventListener('orientationchange', () => { setTimeout(onResize, 120); setTimeout(onResize, 500); }); // iOS reports the new size a moment late
 
 let worldRoot = new THREE.Group(); scene.add(worldRoot);
-let world = buildWorld(worldRoot, quality);
+let world = buildWorld(worldRoot, quality); afterWorld();
 // image-based reflections: a soft industrial interior (strip lights overhead, dim panelled walls, a dark floor),
 // prefiltered once so metal, floor plates, visors and gear pick up sheen; it dims when a room loses power
 const envRT = (() => {
@@ -68,7 +91,7 @@ function setMap(id) {
   loadMap(id);
   scene.remove(worldRoot); worldRoot.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   worldRoot = new THREE.Group(); scene.add(worldRoot);
-  world = buildWorld(worldRoot, quality); leaks = makeLeaks(worldRoot, leakSpots()); envMats.length = 0;
+  world = buildWorld(worldRoot, quality); afterWorld(); leaks = makeLeaks(worldRoot, leakSpots()); envMats.length = 0;
   try { localStorage.setItem('uc-map', id); } catch (e) { }
   menuMapText();
 }
@@ -1016,7 +1039,8 @@ function syncScene(dt, t) {
   scene.fog.density += (fogD - scene.fog.density) * Math.min(1, dt * 2);
   { envScanT -= dt; if (envScanT <= 0) { envScanT = 1; envScan(); }
     const want = zst.power === 'on' ? 1 : 0.3; if (Math.abs(want - envK) > 0.01) { envK += (want - envK) * Math.min(1, dt * 3); for (const [m, b] of envMats) m.envMapIntensity = b * envK; } }
-  scene.fog.color.setHex(zst.steam > 0 ? 0x30363a : 0x020304);
+  scene.fog.color.setHex(zst.steam > 0 ? 0x30363a : zst.power === 'on' ? 0x0b0d10 : zst.power === 'emer' ? 0x0c0505 : 0x020304); // lit haze when the lights are on
+  updateFX(dt, t, p, zst);
   // guards
   const ownLight = G.mode === 'security' && p.flashOn && !p.down && (p.flashOut ?? 1) > 0.02;
   let spotI = ownLight ? 1 : 0;
@@ -1248,7 +1272,13 @@ function mainFrame() {
     // menu backdrop: a slow cinematic of the facility, cutting between a few shots
     menuCine(dt, t);
   }
-  renderer.render(scene, camera);
+  if (!G) updateFX(dt, t, { f: Math.max(0, Math.round(camera.position.y / FH - 0.3)), x: camera.position.x, z: camera.position.z }, null);
+  if (mirror && !renderer.xr.isPresenting) { // planar reflection when standing water is close by on this floor
+    const pf = G ? G.player.f : Math.max(0, Math.round(camera.position.y / FH - 0.3)), px = G ? G.player.x : camera.position.x, pz = G ? G.player.z : camera.position.z;
+    const pm = (world.puddleMeshes || []).find(m => m.visible !== false && Math.abs(m.position.y - pf * FH) < 1 && Math.hypot(m.position.x - px, m.position.z - pz) < 16);
+    FX.reflOn.value = pm ? 1 : 0; if (pm) mirror.render(scene, camera, pm.position.y, world.puddleMeshes);
+  } else FX.reflOn.value = 0;
+  post.render(scene, camera);
   for (const k in edge) edge[k] = false;
   // adaptive resolution
   frameAvg = frameAvg * 0.95 + dt * 1000 * 0.05; adaptT += dt;

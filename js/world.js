@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchSurface, patchWater, addMaps } from './fx.js';
 import { W, H, C, FH, WALL_H, FLOORS, grid, cell, doors, speakers, breakers, stairs, elevators, lockers, zoneId, zoneOf, FLOOR_NAMES, ZONE_SIDE, mapDef, puddles, ladders, cameras } from './map.js';
 
 // ---------- procedural textures (pixel arrays, no image files) ----------
@@ -163,6 +164,11 @@ export function buildWorld(scene, quality) {
     elev: S({ color: 0x8a949c, roughness: 0.3, metalness: 0.6 }),
   };
   tex.floor.repeat.set(1, 1);
+  // graphics pass: worn-metal normal and roughness maps where none were set, then world-space noise, baked AO and caustics
+  for (const k of ['metal', 'dark', 'turbine', 'turbineBand', 'pipe', 'pipeRed', 'elev', 'crate', 'hazard']) addMaps(M[k], { nScale: k === 'crate' ? 0.25 : 0.4 });
+  for (const k of ['wall', 'wallLow', 'ceil']) addMaps(M[k], { normal: false });
+  patchSurface(M.floor, 'floor'); patchSurface(M.wall, 'wall'); patchSurface(M.wallLow, 'wall'); patchSurface(M.ceil, 'ceil');
+  for (const k of ['metal', 'dark', 'turbine', 'turbineBand', 'pipe', 'pipeRed', 'elev', 'crate', 'hazard']) patchSurface(M[k], 'prop');
   const floors = [], grilles = [];
   const ductOuter = roundRect(C * 0.98, 1.1, 0.28); ductOuter.holes.push(roundRect(C * 0.9, 1.0, 0.24));
   const ductTube = new THREE.ExtrudeGeometry(ductOuter, { depth: C, bevelEnabled: false, curveSegments: 6 });
@@ -173,7 +179,7 @@ export function buildWorld(scene, quality) {
   const grilleFrame = new THREE.ExtrudeGeometry(gf, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1 });
   const louvre = rbGeo(C * 0.8, 0.1, 0.012, 0.005);
   const G2 = { lampGeo: new THREE.SphereGeometry(0.05, 10, 6) };
-  M.duct = new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.42, metalness: 0.55, normalMap: tex.nCorr, normalScale: new THREE.Vector2(0.6, 0.6), side: THREE.DoubleSide });
+  M.duct = new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.42, metalness: 0.55, normalMap: tex.nCorr, normalScale: new THREE.Vector2(0.6, 0.6), side: THREE.DoubleSide }); addMaps(M.duct, { normal: false }); patchSurface(M.duct, 'prop');
   // grime decals: damp stains rising from the floor and rust or water streaks running down from the ceiling
   const grimeTex = (kind) => {
     const w = 64, h = 128, d = new Uint8Array(w * h * 4), r = rng(kind === 'base' ? 71 : 83);
@@ -923,6 +929,7 @@ export function buildWorld(scene, quality) {
   for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) { const i = (y * 64 + x) * 4, up = y < 16, strip = up && y > 4 && y < 9 && (x % 16) < 7 ? 1 : 0; const v = strip ? 255 : up ? 26 + y : 10; envD[i] = v; envD[i + 1] = v * (strip ? 0.97 : 1); envD[i + 2] = v * (strip ? 0.9 : 1.1); envD[i + 3] = 255; }
   const envTex = new THREE.DataTexture(envD, 64, 32, THREE.RGBAFormat); envTex.mapping = THREE.EquirectangularReflectionMapping; envTex.magFilter = THREE.LinearFilter; envTex.colorSpace = THREE.SRGBColorSpace; envTex.flipY = false; envTex.needsUpdate = true;
   const waterMat = new THREE.MeshStandardMaterial({ envMap: envTex, envMapIntensity: 1.1, color: 0x22313a, roughness: 0.08, metalness: 0.25, normalMap: rippleN, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  patchWater(waterMat); const puddleMeshes = [];
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fc4dc, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
   const ringGeo = new THREE.RingGeometry(0.9, 1, 28);
   const dripRings = [], ripplePool = [];
@@ -930,7 +937,7 @@ export function buildWorld(scene, quality) {
   for (const pd of puddles) {
     const sh = new THREE.Shape(), n = 22, ph = pr() * 6;
     for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, rad = pd.r * (0.78 + 0.16 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 5 + ph * 2)); const x = Math.cos(a) * rad, y = Math.sin(a) * rad * 0.8; k ? sh.lineTo(x, y) : sh.moveTo(x, y); }
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), waterMat); m.rotation.x = -Math.PI / 2; m.rotation.z = pr() * 6; m.position.set(pd.x, pd.f * FH + 0.014, pd.z); m.receiveShadow = true; m.renderOrder = 2; scene.add(m);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), waterMat); m.rotation.x = -Math.PI / 2; m.rotation.z = pr() * 6; m.position.set(pd.x, pd.f * FH + 0.014, pd.z); m.receiveShadow = true; m.renderOrder = 2; scene.add(m); puddleMeshes.push(m);
     floors[pd.f].userData.extra = (floors[pd.f].userData.extra || []).concat(m);
     if (pd.drip) for (let k = 0; k < 2; k++) { const rg = new THREE.Mesh(ringGeo, ringMat.clone()); rg.rotation.x = -Math.PI / 2; rg.position.set(pd.x, pd.f * FH + 0.02, pd.z); rg.userData.ph = k * 0.5; scene.add(rg); floors[pd.f].userData.extra.push(rg); dripRings.push(rg); }
   }
@@ -972,7 +979,7 @@ export function buildWorld(scene, quality) {
   for (let i = 0; i < 4; i++) {
     const s = new THREE.SpotLight(0xfff6e0, 0, 18, 0.42, 0.45, 1.2);
     s.target = new THREE.Object3D(); scene.add(s, s.target);
-    if (i < 2 && quality && quality.shadows) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.camera.near = 0.2; s.shadow.camera.far = 20; s.shadow.bias = -0.0008; s.shadow.normalBias = 0.02; }
+    if (i < 2 && quality && quality.shadows) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.camera.near = 0.2; s.shadow.camera.far = 20; s.shadow.bias = -0.0008; s.shadow.normalBias = 0.02; s.shadow.radius = 4; s.shadow.blurSamples = 12; if (quality.hi) s.shadow.mapSize.set(1024, 1024); }
     const beamGeo = new THREE.ConeGeometry(1.4, 9, 20, 1, true); beamGeo.translate(0, -4.5, 0); beamGeo.rotateX(-Math.PI / 2);
     const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: dustTex, color: 0xfff1c8, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     beam.visible = false; scene.add(beam);
@@ -988,7 +995,7 @@ export function buildWorld(scene, quality) {
   });
   for (const dg of doorMeshes) { const u = dg.userData; mergeStatic(u.slab); mergeStatic(dg, [u.slab, ...dg.children.filter(c => c.userData.rod), ...beaconGroups]); }
   return {
-    zoneWarm, slams, floors, doorMeshes, zoneLights, zoneCenters, spots, hemi, M, box, breakerLamps, lockerMeshes, kitSpots, fixtures: fixtureList,
+    zoneWarm, slams, floors, doorMeshes, zoneLights, zoneCenters, spots, hemi, M, box, puddleMeshes, bolt, breakerLamps, lockerMeshes, kitSpots, fixtures: fixtureList,
     updateLockers(dt) {
       for (const m of lockerMeshes) { const l = m.userData.locker, h = m.userData.hinge; h.rotation.y += ((l.open ? -1.7 : 0) - h.rotation.y) * Math.min(1, dt * 8); }
     },

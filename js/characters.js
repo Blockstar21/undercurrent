@@ -1,6 +1,7 @@
 // Shaped, jointed people: rounded torsos, two-part limbs with knees and elbows, gloved hands,
 // boots, faces and gear, with a walk / run / crouch / idle animation driven by speed.
 import * as THREE from 'three';
+import { patchSkin, patchRim } from './fx.js';
 
 const geoCache = {};
 const G = (key, make) => geoCache[key] || (geoCache[key] = make());
@@ -568,9 +569,10 @@ export function makeHuman(opts = {}) {
     const v = idx % 4;
     const hairHex = [0x1a120c, 0x2a1a10, 0x6a5038, 0x101010][v], hairM = std(hairHex, 0.9);
     const faceM = new THREE.MeshStandardMaterial({ map: faceTex(v, skinTone, hairHex, v === 3 ? 'beard' : v === 1 ? 'none' : 'stubble'), roughness: 0.52, normalMap: skinNormal(v), normalScale: new THREE.Vector2(0.3, 0.3), emissive: new THREE.Color(skinTone).multiplyScalar(0.03) });
+    faceM.userData.skin = true;
     mesh(headGeo(v), faceM, head, 0, 0.0, 0);
     const lipM = std(new THREE.Color(skinTone).multiplyScalar(0.72).getHex(), 0.55);
-    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.5).multiply(new THREE.Color(1.04, 0.92, 0.88)).getHex(), 0.56, 0, { emissive: new THREE.Color(skinTone).multiply(new THREE.Color(0.06, 0.016, 0.012)) }); // ears and lids: same depth of tone as the painted face, with a faint warm glow where light passes through thin skin
+    const earM = std(new THREE.Color(skinTone).multiplyScalar(0.5).multiply(new THREE.Color(1.04, 0.92, 0.88)).getHex(), 0.56, 0, { emissive: new THREE.Color(skinTone).multiply(new THREE.Color(0.06, 0.016, 0.012)) }); lipM.userData.skin = earM.userData.skin = true; // ears and lids: same depth of tone as the painted face, with a faint warm glow where light passes through thin skin
     // eyes: white, iris, pupil and a glint, set into the sockets, with lids that blink
     const irisC = [0x4a3020, 0x2e5a7a, 0x3a5a2e, 0x2a1a10][v];
     const lashM = std(new THREE.Color(hairHex).lerp(new THREE.Color(0x0a0605), 0.5).getHex(), 0.8), creaseM = std(new THREE.Color(skinTone).multiplyScalar(0.55).getHex(), 0.7);
@@ -823,6 +825,12 @@ export function makeHuman(opts = {}) {
     lens = mesh(G('lens', () => new THREE.CircleGeometry(0.03, 14)), new THREE.MeshBasicMaterial({ color: 0x333333 }), torch, 0, 0, -0.175); lens.rotation.y = Math.PI;
     halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: 0xfff0c8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); halo.position.set(0, 0, -0.19); halo.scale.setScalar(0.32); halo.visible = false; torch.add(halo);
     mesh(G('torchbezel', () => new THREE.TorusGeometry(0.031, 0.004, 5, 16)), M.gear, torch, 0, 0, -0.172);
+  }
+  if (kind === 'guard') M.skin.userData.skin = true;
+  { // graphics pass: light scatters under the skin of faces, ears and hands; clothing and gear get a cool fresnel rim on the silhouette
+    const seen = new Set();
+    root.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { if (!m || seen.has(m)) continue; seen.add(m);
+      if (m.userData.skin) patchSkin(m); else if (m.isMeshStandardMaterial && !m.transparent && !m.userData.fxDone) patchRim(m, kind === 'op' ? 0x5f86b4 : 0x7a92b0, kind === 'op' ? 0.18 : 0.08); } });
   }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   mergeRig(root, [lens, ...arms.map(A => A.cuffs)]);
